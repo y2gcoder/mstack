@@ -1,6 +1,6 @@
 {
   "name": "mstack",
-  "description": "Moonpa Stack for Codex and Claude Code",
+  "description": "Moonpa Stack and its default moonpa-mode workflow for personal engineering projects",
   "version": "0.1.0",
   "agents": [
     "./skills/mstack/upstream/pstack/agents/poteto-agent.md",
