@@ -15,4 +15,4 @@
 
 ## 현재 기준
 
-로컬 패키지는 `moonpa-mode` 작업 진입점, Codex·Claude Code 어댑터, `setup-mstack` 모델 설정을 포함한다. `create-verification-skill`의 mstack 연동은 첫 릴리스에서 구현할 항목이다.
+`v0.1.0` 패키지는 `moonpa-mode` 작업 진입점, Codex·Claude Code 어댑터, `setup-mstack` 모델 설정을 포함한다. 두 도구에서 `moonpa-mode`를 통해 `create-verification-skill`을 실행해 샘플 프로젝트의 검증 스킬을 생성하고 호출했다. [검증 결과](https://github.com/y2gcoder/mstack/issues/4)
