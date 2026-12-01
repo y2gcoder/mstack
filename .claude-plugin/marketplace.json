@@ -1,0 +1,13 @@
+{
+  "name": "mstack",
+  "owner": {
+    "name": "Moonpa"
+  },
+  "plugins": [
+    {
+      "name": "mstack",
+      "source": "./plugins/mstack"
+    }
+  ],
+  "description": "Moonpa Stack for personal engineering work"
+}

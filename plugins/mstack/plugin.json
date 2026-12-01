@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mstack",
+  "description": "Moonpa Stack for Codex and Claude Code",
+  "version": "0.1.0",
+  "author": {
+    "name": "Moonpa"
+  }
+}
