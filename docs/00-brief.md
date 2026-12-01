@@ -15,4 +15,4 @@
 
 ## 현재 기준
 
-로컬 패키지는 `moonpa-mode` 작업 진입점과 Codex·Claude Code 어댑터를 포함한다. `setup-mstack`과 `create-verification-skill`의 mstack 연동은 첫 릴리스에서 구현할 항목이다.
+로컬 패키지는 `moonpa-mode` 작업 진입점, Codex·Claude Code 어댑터, `setup-mstack` 모델 설정을 포함한다. `create-verification-skill`의 mstack 연동은 첫 릴리스에서 구현할 항목이다.
