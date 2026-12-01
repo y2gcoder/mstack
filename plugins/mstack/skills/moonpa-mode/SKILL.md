@@ -1,13 +1,14 @@
 ---
 name: moonpa-mode
 description: "Default workflow for engineering in Moonpa's personal projects. Use for code investigation, bug fixes, feature design, refactoring, performance, code review, and CI. 개인 프로젝트에서 코드 조사·버그 수정·기능 설계·리팩터링·리뷰·CI 작업을 요청할 때 사용한다."
+allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 
 # moonpa-mode
 
 mstack starts from Lauren Tan’s full [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack). The `../mstack/upstream/pstack/` directory contains the source at that commit and its [MIT license](../mstack/upstream/pstack/LICENSE).
 
-Resolve paths relative to this `SKILL.md`. Use `../mstack/upstream/pstack/` as `<pstack>`. On both automatic and explicit invocation, complete these reads before working on the project:
+Resolve paths relative to this `SKILL.md`. In Claude Code, resolve them from the skill’s base directory and open the bundled files with the `Read` tool. Use `../mstack/upstream/pstack/` as `<pstack>`. On both automatic and explicit invocation, complete these reads before working on the project:
 
 1. Read the adapter for the current runtime, [Codex](../mstack/references/codex.md) or [Claude Code](../mstack/references/claude-code.md), and the bundled [`poteto-mode`](../mstack/upstream/pstack/skills/poteto-mode/SKILL.md).
 2. Use the **Playbooks** section in `poteto-mode` to match the request to a workflow. Read the full file at `<pstack>/skills/poteto-mode/playbooks/<playbook>.md`, for example [`investigation.md`](../mstack/upstream/pstack/skills/poteto-mode/playbooks/investigation.md) for a code walkthrough. When the user requests an individual pstack skill, read `<pstack>/skills/<name>/SKILL.md` and follow it directly.
