@@ -1,0 +1,26 @@
+---
+name: help
+description: "Find mstack skills, invocation syntax, and the entry point for a task."
+disable-model-invocation: true
+argument-hint: "[task or skill]"
+allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
+---
+
+# mstack help
+
+Show the relevant commands for the current runtime. In Codex, select `$mstack:<name>` in the skill picker. In Claude Code, enter `/mstack:<name>`. With no arguments, show the whole list. With a task or question, recommend the matching command and give one invocation the user can send.
+
+| Skill | Use it to |
+| --- | --- |
+| [moonpa-mode](../moonpa-mode/SKILL.md) | Pick and run the engineering playbook for a task. |
+| [setup-mstack](../setup-mstack/SKILL.md) | Configure models and reasoning effort, and find project verification setup. |
+| [how](../how/SKILL.md) | Understand code flow or where a change belongs. |
+| [interrogate](../interrogate/SKILL.md) | Challenge a change or design and reproduce findings. |
+| [reframe](../reframe/SKILL.md) | Learn expert terms for a problem and rewrite its description with verified sources. |
+| [create-verification-skill](../create-verification-skill/SKILL.md) | Create a project skill that drives the real CLI, UI, or service. |
+| [create-formal-verification-skill](../create-formal-verification-skill/SKILL.md) | Create a project skill that checks an invariant. |
+| [statechart](../statechart/SKILL.md) | Check a TLA+ state model or visualize and audit a Lean 4 proof. |
+| [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
+| [help](SKILL.md) | Find a command. |
+
+For another workflow, read [bundled pstack help](../mstack/upstream/pstack/skills/poteto-help/SKILL.md) and the linked source for that workflow. Show how to name it in a `moonpa-mode` request. Help produces command guidance. Run the workflow when the user invokes it.
