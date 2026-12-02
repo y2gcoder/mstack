@@ -8,7 +8,7 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 # mstack help
 
-Show the relevant commands for the current runtime. In Codex, select `$mstack:<name>` in the skill picker. In Claude Code, enter `/mstack:<name>`. With no arguments, show the whole list. With a task or question, recommend the matching command and give one invocation the user can send.
+Use the table below as the list of standalone commands shipped by this installed copy of mstack. Every table entry is explicitly selectable in the Codex skill picker and callable as a named slash command in Claude Code. A turn’s list of skills eligible for automatic invocation can omit explicitly selectable commands. If authoritative runtime registration metadata is available, use it to check whether the installed commands are enabled in this session. Show the relevant commands for the current runtime. In Codex, select `$mstack:<name>` in the skill picker. In Claude Code, enter `/mstack:<name>`. With no arguments, show the whole list. With a task or question, recommend the matching command and give one invocation the user can send.
 
 | Skill | Use it to |
 | --- | --- |
