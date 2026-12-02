@@ -38,6 +38,12 @@ codex debug models | jq -r '
 
 Check each model against any delegation restrictions in the active schema. Present one row per model with its own effort list. If the CLI catalog is unavailable, use model descriptions when they confirm model-specific combinations. Otherwise ask the user to check `/model` and its effort picker for a model accepted by the spawn schema. The top-level picker alone does not establish that a model can be selected for a subagent. If the spawn schema lacks either override, report the missing field and use the available native inheritance path. A speed or service-tier selector is separate from the model and reasoning pair.
 
+For the recommended profile, take the first confirmed delegatable model in catalog order whose slug ends in `-luna` for lightweight, `-sol` for general-purpose, and `-astra` for judgment. Leave a category without a model when its family has no confirmed entry.
+
 Use the explicit `mstack:setup-mstack` skill for model configuration mentioned by the upstream `setup-pstack` workflow. For playbooks that need transcripts, start with the current personal session’s history and read other personal sessions only when the requested workflow calls for it.
 
 When independent review or delegation is unavailable, perform the supported checks and report the resulting limit. Verify at the actual entry point called for by the playbook.
+
+## Independent PR verification
+
+For the independent verdict in Shipping, Autopilot, or a direct `verify-pr` request, follow [independent PR verification](pr-verification.md). Use a fresh native subagent with history forking disabled and read-only access to the proposed changes. The verifier can write isolated runtime state and evidence when the verification path needs it. Pass the bundled reference path and the revision IDs. If the available tools cannot give the delegate the real execution surface, report a blocked verdict.

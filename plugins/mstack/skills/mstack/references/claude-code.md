@@ -26,4 +26,10 @@ printf '%s\n' '{"type":"control_request","request_id":"mstack-models","request":
 
 Intersect the confirmed choices with the active `Agent` fields and limits. If the list is unavailable or does not identify a model's supported efforts, ask the user to check the picker. Separate model and effort enums in the tool schema do not confirm a pair. See [subagent configuration](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level) and [model configuration](https://code.claude.com/docs/en/model-config#adjust-effort-level). If the active schema lacks a needed field, report it and use the native inheritance path. Session-wide flags and settings can affect unrelated delegates, so leave them alone.
 
+For the recommended profile, use `haiku` for lightweight, `sonnet` for general-purpose, and `opus` for judgment when the active tool and catalog confirm the alias. Leave a category without a model when its alias is unavailable.
+
 Use the explicit `/mstack:setup-mstack` skill for the model configuration mentioned by the upstream `setup-pstack` workflow.
+
+## Independent PR verification
+
+For the independent verdict in Shipping, Autopilot, or a direct `verify-pr` request, follow [independent PR verification](pr-verification.md). Start a fresh `Agent` without the author's conversation. Give it isolated checkout paths, revision IDs and the bundled reference path. Keep the proposed code read-only for the verifier while allowing the isolated runtime state and evidence required by the real user path. If the agent lacks that execution surface, report a blocked verdict.

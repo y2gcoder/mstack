@@ -1,0 +1,7 @@
+# Run a bundled pstack skill
+
+Resolve paths from the installed skill and reference files. The pstack root is [../upstream/pstack/](../upstream/pstack/).
+
+1. Read the adapter for this session ([Codex](codex.md) or [Claude Code](claude-code.md)) and bundled [poteto-mode](../upstream/pstack/skills/poteto-mode/SKILL.md). Then read the linked upstream skill in full and run it directly on the user's arguments.
+2. Resolve the upstream skill's own links relative to its bundled location. When it calls a second skill, open that bundled file. Apply the runtime adapter and project instructions to tool names, paths, model settings, and external actions.
+3. Before launching any delegates, resolve each workflow role in [model profiles](model-profiles.md). Use native calls and verify their actual settings where the runtime records them.

@@ -1,0 +1,11 @@
+---
+name: verify-pr
+description: "Run independent verification of a PR's real user path or check whether a saved verdict covers the current changes."
+disable-model-invocation: true
+argument-hint: "[PR | local base and head refs] [run | status]"
+allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
+---
+
+# Verify a PR
+
+Read [independent PR verification](../mstack/references/pr-verification.md) and the active runtime adapter ([Codex](../mstack/references/codex.md) or [Claude Code](../mstack/references/claude-code.md)). Use the supplied PR or local base and head refs. Default to `run`. With `status`, recheck the target and existing evidence without launching a verifier.
