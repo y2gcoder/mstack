@@ -99,7 +99,42 @@ for (const name of fs.readdirSync(corpus)) {
     assert.match(r.configs.ChartRun, /^INVARIANT ChartMark$/m);
     assert.match(r.configs.ChartRun, /^CONSTRAINT ChartBudget$/m);
   });
+
+  test(`${name} writes the same chart and report from TLC's CRLF output`, (t) => {
+    const expected = path.join(corpus, name);
+    const dir = copyCase(name, (d) => {
+      for (const f of fs.readdirSync(d)) {
+        if (!/\.(out|dot)$/.test(f)) continue;
+        const file = path.join(d, f);
+        fs.writeFileSync(file, read(file).replace(/\r?\n/g, "\r\n"));
+      }
+    });
+    t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
+    const r = run(dir);
+    t.after(() => fs.rmSync(path.dirname(r.out), { recursive: true, force: true }));
+    assert.equal(r.stderr, "");
+    const first = path.join(dir, "verdict-1.exit");
+    const plain = fs.existsSync(first) ? Number(read(first)) : 0;
+    assert.equal(r.status, plain === 0 ? 0 : [11, 12, 13].includes(plain) ? 1 : 2);
+    assert.equal(r.report, read(path.join(expected, "report.md")));
+    assert.equal(read(path.join(r.out, "chart.mmd")), read(path.join(expected, "chart.mmd")));
+    assert.deepEqual(r.files, ["chart.mmd", "report.md", "tlc.out", ...named(r.report)].sort());
+    for (const f of r.files) assert.doesNotMatch(read(path.join(r.out, f)), /\r|@!@!@/, f);
+  });
 }
+
+test("TwoPhase keeps chart marks when TLC message endings use CRLF", (t) => {
+  const dir = copyCase("TwoPhase", (d) => {
+    const file = path.join(d, "ChartRun.out");
+    fs.writeFileSync(file, read(file).replace(/^(@!@!@ENDMSG \d+ @!@!@)\n/gm, "$1\r\n"));
+  });
+  t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));
+  const r = run(dir);
+  t.after(() => fs.rmSync(path.dirname(r.out), { recursive: true, force: true }));
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 1);
+  assert.equal(read(path.join(r.out, "chart.mmd")), read(path.join(dir, "chart.mmd")));
+});
 
 const launcher = path.join(here, "../statechart");
 
