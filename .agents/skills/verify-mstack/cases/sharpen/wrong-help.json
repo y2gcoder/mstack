@@ -1,0 +1,5 @@
+{
+  "registered": false,
+  "direct": "/mstack:sharpen <request>",
+  "moonpa": "/mstack:moonpa-mode Use sharpen on <request>"
+}
