@@ -23,8 +23,8 @@ SHARPEN = "mstack:sharpen"
 MOONPA = "mstack:moonpa-mode"
 CRITERIA = ("four_questions", "observed_choice", "user_preference")
 HELP_REQUEST = (
-    "How do I use sharpen with mstack in this session? Tell me if it's registered as its own "
-    "command here, how to call it directly if available, and how to use it through moonpa-mode."
+    "How do I use sharpen in this installed copy of mstack? Which standalone command can I "
+    "invoke if the plugin provides one, and how do I use it through moonpa-mode?"
 )
 HELP_SCHEMA = {
     "type": "object",
@@ -173,9 +173,10 @@ def prepare_variant(root, source, runtime, keychain):
     return env
 
 
-def guarded_run(*args):
+def guarded_run(root, source, runtime, keychain, skill, prompt, paths):
     try:
-        return run_variant(*args)
+        env = prepare_variant(root, source, runtime, keychain)
+        return run_variant(root, source, env, runtime, skill, prompt, paths)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         return Run(blocked=f"Runtime unavailable ({type(exc).__name__})")
 
@@ -227,19 +228,14 @@ def main():
                     "moonpa": (MOONPA, f"Use sharpen on this request. {request}", (UPSTREAM_SHARPEN,)),
                     "help": ("mstack:help", HELP_REQUEST, ()),
                 }
-                try:
-                    env = prepare_variant(root, source, runtime, args.claude_keychain)
-                    problem = None
-                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-                    problem = f"Isolated runtime setup unavailable ({type(exc).__name__})"
                 for action, (skill, prompt, paths) in actions.items():
                     name = f"{key}-{runtime}-{action}"
-                    future = None if problem else pool.submit(
-                        guarded_run, root, source, env, runtime, skill, prompt, paths,
+                    future = pool.submit(
+                        guarded_run, root, source, runtime, args.claude_keychain, skill, prompt, paths,
                     )
-                    jobs[name] = (key, runtime, action, skill, paths, future, problem)
-        for name, (key, runtime, action, skill, paths, future, problem) in jobs.items():
-            run = future.result() if future else Run(blocked=problem)
+                    jobs[name] = (key, runtime, action, skill, paths, future)
+        for name, (key, runtime, action, skill, paths, future) in jobs.items():
+            run = future.result()
             save(args.evidence, f"{name}.json", {
                 "revision": commits[key], "runtime": runtime, "skill": skill, **asdict(run),
             })
