@@ -21,6 +21,7 @@ Show the relevant commands for the current runtime. In Codex, select `$mstack:<n
 | [create-verification-skill](../create-verification-skill/SKILL.md) | Create a project skill that drives the real CLI, UI, or service. |
 | [create-formal-verification-skill](../create-formal-verification-skill/SKILL.md) | Create a project skill that checks an invariant. |
 | [statechart](../statechart/SKILL.md) | Check a TLA+ state model or visualize and audit a Lean 4 proof. |
+| [eval](../eval/SKILL.md) | Compare how changes affect agent behavior in fresh sessions. |
 | [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
 | [help](SKILL.md) | Find a command. |
 
