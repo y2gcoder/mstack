@@ -1,8 +1,8 @@
 ---
 name: setup-mstack
-description: List, set, or clear the models and reasoning effort mstack uses for investigation, implementation, and review delegates.
+description: List, set, or clear the model and reasoning effort pairs mstack uses for delegation roles, panels, and Arena cross-judging.
 disable-model-invocation: true
-argument-hint: "[show | set <role> <model> <effort> | clear <role>]"
+argument-hint: "[show | set <role> <model> <effort> [<model> <effort> ...] | clear <role>]"
 allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 
@@ -10,7 +10,7 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 Run this workflow on explicit invocation. Read [model profiles](../mstack/references/model-profiles.md) and the current runtime adapter, [Codex](../mstack/references/codex.md) or [Claude Code](../mstack/references/claude-code.md), relative to this skill's directory.
 
-1. Open the current runtime's profile if it exists. Show the saved model and effort for each of `investigation`, `implementation`, and `review`. Show missing roles as inheriting the session. Use the adapter's **Available settings** section to present or confirm the model and effort pairs that the current runtime can use for delegation.
-2. With no arguments or with `show`, display the profile and available choices. If a change is requested, establish the role and either a supported model and effort pair to set or an explicit request to clear that role. Show the pending change and ask for confirmation if the user has yet to specify the exact change. Leave the profile alone when the user is only inspecting it.
-3. Before a set, confirm both values for the current runtime and selected model. When you cannot confirm a value, ask the user to check it using the adapter's instructions. Before either change, reread the profile and update only the affected role. For a set, add or replace that row. For a clear, remove that role's rows so it inherits the session again. A clear of a missing role is already satisfied. Use ordinary file tools, preserving the runtime's permissions and asking through its normal controls if necessary.
-4. Read back and show the saved role settings and the profile path. The adapter reads that path for work in this and future sessions.
+1. Open the current runtime's profile if it exists. With no arguments or with `show`, list all specific and legacy keys from **Roles**, their saved values in order, and the effective fallback for unset keys. Label an inherited session pair as `current session` unless its values are confirmed. Mark the three panels and the cross-judge pool so users can find the list settings. Use the adapter's **Available settings** to show confirmed efforts per model and any limits of this session. Leave the profile alone when inspecting it.
+2. `set <role> <model> <effort>` sets a single pair. For a panel or pool, `set <role> <model> <effort> [<model> <effort> ...]` replaces the complete list in the given order and accepts one or more pairs. Reject unknown keys, incomplete pairs, and extra pairs on single-value roles. Validate every model and its effort against the current runtime's supported combinations before writing anything. Allow `inherit-parent inherit` and `auto inherit` as explicit inheritance pairs. In a cross-judge pool these entries are always skipped. Ask for the exact role or values only when they are missing or cannot be confirmed.
+3. For `set` or `clear <role>`, reread the profile just before editing. In one edit, replace or remove only the rows whose first field exactly matches that key, including malformed rows for that key. Preserve the other rows and their order. Clear restores the fallback described in **Resolve at delegation**. Clearing an absent key needs no write. Use ordinary file tools, preserving the runtime's permissions and asking through its normal controls if necessary.
+4. Read back and show the affected role, its saved pairs or fallback, and the profile path. The adapters use this file for future delegations, including in new sessions.

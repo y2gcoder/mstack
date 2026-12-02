@@ -6,12 +6,24 @@ Use Claude Code’s own CLI, skill-authoring, and browser tools where the playbo
 
 ## Delegation settings
 
-Use the [mstack model profile](model-profiles.md) for model selection and effort. For a configured role, pass the saved alias as `model` and the saved level as `effort` in a fresh, non-fork `Agent` call. Give the child its brief and file paths. For an unconfigured role, omit both fields and use a role that inherits the session, such as the bundled mstack agents or `general-purpose`. Keep the scoped brief and role prompt when using the fallback.
+Read [model profiles](model-profiles.md) and use its role, inheritance, panel and judge rules at each native spawn. For a resolved pair, pass the accepted model value as `model` and the level as `effort` in a fresh, non-fork `Agent` call. Some clients list the tool as `Task`. Give the child its brief and file paths. For session inheritance, omit both fields and use a role that inherits the session, such as the bundled mstack agents or `general-purpose`. Keep the scoped brief and role prompt when using the fallback.
 
-Check for runtime restrictions such as a model allowlist, a forced subagent model, `CLAUDE_CODE_EFFORT_LEVEL` or an effort cap. These can take precedence over mstack's selection. Use the settings the runtime permits and report any difference from the profile you can observe. In an interactive session, Claude Code's `/tasks` shows the native subagent model and any explicit effort setting.
+Check for runtime restrictions such as a model allowlist, a forced subagent model, `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_SUBAGENT_EFFORT`, or an effort cap. These can affect an override or inheritance. Report any observed difference from the profile.
+
+For Arena eligibility, get the parent's resolved model from current-session metadata, such as the parent transcript's latest assistant model or the model shown in `/status`. Compare the candidate by runtime family, such as Opus, Sonnet or Haiku. A family alias may resolve to the parent's own version. Allowlist fallback can also put a child on the parent model. Review the actual child model using `/tasks`, its transcript, or request telemetry when available. Claude Code [request telemetry](https://code.claude.com/docs/en/monitoring-usage) includes the model and effort applied to each request.
 
 ## Available settings
 
-Check the `Agent` schema for model aliases and whether it exposes per-call `effort`. Claude Code's `/model` picker shows the available model families and each model's effort slider. When available, use the runtime-provided model list to show each family's effort levels. The [Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript) exposes these lists through `supportedModels()`. Otherwise ask the user to check the selected family in the picker. See Claude Code's [subagent configuration](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level) for field availability by version and [model configuration](https://code.claude.com/docs/en/model-config#adjust-effort-level) for model support. Store aliases accepted by `Agent` that the user can access. The session's default model is represented by clearing the role.
+Check which model values and efforts the active `Agent` schema accepts. Confirm each pair against the `/model` picker and effort slider or the [Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript) `supportedModels()` list. With `claude` and `jq` available, the CLI's SDK initialization can return that list without sending a model prompt. Use the same provider, account and settings as the active session:
+
+```sh
+printf '%s\n' '{"type":"control_request","request_id":"mstack-models","request":{"subtype":"initialize"}}' |
+  claude -p --verbose --input-format stream-json --output-format stream-json --no-session-persistence --strict-mcp-config |
+  jq -r 'select(.type == "control_response" and .response.request_id == "mstack-models") |
+    .response.response.models[]? | select(.value != "default") |
+    [.value, .resolvedModel, ((.supportedEffortLevels // []) | join(", "))] | @tsv'
+```
+
+Intersect the confirmed choices with the active `Agent` fields and limits. If the list is unavailable or does not identify a model's supported efforts, ask the user to check the picker. Separate model and effort enums in the tool schema do not confirm a pair. See [subagent configuration](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level) and [model configuration](https://code.claude.com/docs/en/model-config#adjust-effort-level). If the active schema lacks a needed field, report it and use the native inheritance path. Session-wide flags and settings can affect unrelated delegates, so leave them alone.
 
 Use the explicit `/mstack:setup-mstack` skill for the model configuration mentioned by the upstream `setup-pstack` workflow.

@@ -22,7 +22,9 @@ Use `mstack-delegate` for `poteto-agent` and `mstack-comment-review` for `commen
 
 ## Delegation settings
 
-For a configured role, pass the saved slug as `model` and the effort as `reasoning_effort` in the native `spawn_agent` call. Start a fresh child with `fork_turns: "none"` when that field is available, or with history forking off on tools that use `fork_context`. Carry over the brief and file paths. For an unconfigured role, omit both overrides. Use agents with no model or effort override in their definition for these calls because a Codex agent definition can override the spawn arguments. If a named agent has conflicting settings, use the appropriate built-in or default child and retain the original role prompt in the brief.
+Read [model profiles](model-profiles.md) and use its role, inheritance, panel and judge rules at each native spawn. For a resolved pair, pass the slug as `model` and the effort as `reasoning_effort` in `spawn_agent`. Start a fresh child with `fork_turns: "none"` when that field is available, or with history forking off on tools that use `fork_context`. Carry over the brief and file paths. For session inheritance, omit both fields. Use an agent definition without model or effort overrides because definition values can take precedence. If a named agent has conflicting settings, use the appropriate built-in or default child and retain the original role prompt in the brief.
+
+For Arena eligibility, get the parent's resolved model from current-session metadata. Compare it to the candidate's canonical catalog slug, normalizing any known runtime aliases first. Use model families named by the runtime or its catalog descriptions, for example Sol and Astra across generations. Same-family versions and aliases of the parent are excluded. Check the actual child model when runtime metadata is available. For CLI sessions, Codex rollout `turn_context` records the model and effort for each thread. Use the current thread and its children to match each slot.
 
 ## Available settings
 
@@ -34,7 +36,7 @@ codex debug models | jq -r '
   [.slug, ([.supported_reasoning_levels[].effort] | join(", "))] | @tsv'
 ```
 
-Check each model against any delegation restrictions in the active schema. Present one row per model with its own effort list. Use the tool's model descriptions if the CLI catalog is unavailable. If neither shows the supported pairs, ask the user to check `/model` and its effort picker. If the spawn schema does not expose one of the two overrides, report that this session cannot apply an mstack pair.
+Check each model against any delegation restrictions in the active schema. Present one row per model with its own effort list. If the CLI catalog is unavailable, use model descriptions when they confirm model-specific combinations. Otherwise ask the user to check `/model` and its effort picker for a model accepted by the spawn schema. The top-level picker alone does not establish that a model can be selected for a subagent. If the spawn schema lacks either override, report the missing field and use the available native inheritance path. A speed or service-tier selector is separate from the model and reasoning pair.
 
 Use the explicit `mstack:setup-mstack` skill for model configuration mentioned by the upstream `setup-pstack` workflow. For playbooks that need transcripts, start with the current personal session’s history and read other personal sessions only when the requested workflow calls for it.
 
