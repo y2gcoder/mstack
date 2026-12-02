@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseFacts } from "./frontends/facts.ts";
-import { type Facts, shortName, SUPPORTED_LEAN } from "./ir.ts";
+import { type Facts, SUPPORTED_LEAN } from "./ir.ts";
 import {
   assertSupportedLean,
   miseLeanTool,
@@ -386,9 +386,7 @@ export async function extractFacts(input: {
         : replay;
     const facts = parseFacts(fs.readFileSync(replayFile, "utf8"));
     const targetMatches =
-      facts.target === input.theorem ||
-      facts.target.endsWith(`.${input.theorem}`) ||
-      shortName(facts.target) === shortName(input.theorem);
+      facts.target === input.theorem || facts.target.endsWith(`.${input.theorem}`);
     const fileMatches = path.basename(facts.file) === path.basename(input.file);
     if (!targetMatches || !fileMatches) {
       throw new Error(
