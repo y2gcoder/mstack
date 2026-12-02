@@ -16,9 +16,10 @@ Show the relevant commands for the current runtime. In Codex, select `$mstack:<n
 | [setup-mstack](../setup-mstack/SKILL.md) | Configure models and reasoning effort, and find project verification setup. |
 | [how](../how/SKILL.md) | Understand code flow or where a change belongs. |
 | [interrogate](../interrogate/SKILL.md) | Challenge a change or design and reproduce findings. |
+| [reframe](../reframe/SKILL.md) | Learn expert terms for a problem and rewrite its description with verified sources. |
 | [create-verification-skill](../create-verification-skill/SKILL.md) | Create a project skill that drives the real CLI, UI, or service. |
 | [create-formal-verification-skill](../create-formal-verification-skill/SKILL.md) | Create a project skill that checks an invariant. |
-| [statechart](../statechart/SKILL.md) | Check and render observable states and transitions. |
+| [statechart](../statechart/SKILL.md) | Check a TLA+ state model or visualize and audit a Lean 4 proof. |
 | [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
 | [help](SKILL.md) | Find a command. |
 

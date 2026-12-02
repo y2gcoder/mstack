@@ -1,12 +1,12 @@
 # mstack in Claude Code
 
-Use the [upstream Claude Code mappings](../upstream/pstack/docs/harness/claude-code.md) for `Agent` terminology and Claude Code paths. When a playbook calls a skill, read its file under `<pstack>/skills/` so the workflow follows the mstack version. For a delegation, use the bundled `mstack:poteto-agent` or `mstack:comment-sicko` when the plugin is loaded, or the corresponding installed `pstack:` role and pass the absolute paths to this copy of the role prompt and `poteto-mode/SKILL.md`. If the plugin agent is unavailable, give the same brief and role prompt to an appropriate built-in agent.
+Use the [upstream Claude Code mappings](../upstream/pstack/docs/harness/claude-code.md) for `Agent` terminology and Claude Code paths. When a playbook calls a skill, read its file under `<pstack>/skills/` so the workflow follows the mstack version. For a delegation, use the bundled `mstack:poteto-agent` or `mstack:comment-sicko` when the playbook calls those roles. Give the child the absolute paths to this copy of the role prompt and `poteto-mode/SKILL.md`. If the bundled role is unavailable, use an appropriate built-in role with the same brief and role prompt.
 
 Use Claude Code’s own CLI, skill-authoring, and browser tools where the playbook names a tool from the source platform. Follow the personal repository’s actual verification surface and use its configured Orca workflow when applicable. Continue supported steps when an integration has no counterpart and report which check or operation could not be completed.
 
 ## Delegation settings
 
-Read [model profiles](model-profiles.md) and use its role, inheritance, panel and judge rules at each native spawn. For a resolved pair, pass the accepted model value as `model` and the level as `effort` in a fresh, non-fork `Agent` call. Some clients list the tool as `Task`. Give the child its brief and file paths. For session inheritance, omit both fields and use a role that inherits the session, such as the bundled mstack agents or `general-purpose`. Keep the scoped brief and role prompt when using the fallback.
+Read [model profiles](model-profiles.md) and apply its [worker kickoff](model-profiles.md#worker-kickoff) at every native spawn. Use a fresh, non-fork `Agent` call. Some clients list the tool as `Task`. For a resolved pair, pass the accepted model value as `model` and the level as `effort` when both fields are available. For session inheritance, omit both fields and use a role without model or effort pins, such as the bundled mstack agents or `general-purpose`. Use native background execution and collect the result when the runtime supports it.
 
 Check for runtime restrictions such as a model allowlist, a forced subagent model, `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_SUBAGENT_EFFORT`, or an effort cap. These can affect an override or inheritance. Report any observed difference from the profile.
 
@@ -18,7 +18,7 @@ Check which model values and efforts the active `Agent` schema accepts. Confirm 
 
 ```sh
 printf '%s\n' '{"type":"control_request","request_id":"mstack-models","request":{"subtype":"initialize"}}' |
-  claude -p --verbose --input-format stream-json --output-format stream-json --no-session-persistence --strict-mcp-config |
+  env -u CLAUDECODE claude -p --verbose --input-format stream-json --output-format stream-json --no-session-persistence --strict-mcp-config |
   jq -r 'select(.type == "control_response" and .response.request_id == "mstack-models") |
     .response.response.models[]? | select(.value != "default") |
     [.value, .resolvedModel, ((.supportedEffortLevels // []) | join(", "))] | @tsv'

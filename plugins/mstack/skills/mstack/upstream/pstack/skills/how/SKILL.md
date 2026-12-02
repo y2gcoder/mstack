@@ -17,6 +17,8 @@ If the scope is ambiguous, state your interpretation and explore. The user can r
 - **Simple** (a single module, a small utility, a narrow question such as "how does function X work"): no explorers. Spawn one explainer that explores and explains in one pass, built from `references/explainer-prompt.md` without the explorer-findings section. Go to step 4.
 - **Complex** (a subsystem spanning multiple files or services, a cross-cutting feature, a full architectural overview): go to step 2.
 
+In mstack, use one `how-explainer` for both routes by default. Give it the full question and the relevant file paths. If the user has a valid, saved `how-explorer` setting, including explicit inheritance, use the existing exploratory lanes for complex questions. See [mstack model profiles](../../../../references/model-profiles.md).
+
 When in doubt, take the simple path.
 
 ## 2. Explore (complex only)

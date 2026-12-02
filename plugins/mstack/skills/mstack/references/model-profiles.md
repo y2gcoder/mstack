@@ -35,8 +35,8 @@ Use the upstream stage that selected the delegate to choose the profile key. Eac
 | hillclimb | `hillclimb` | [Hillclimb](../upstream/pstack/skills/poteto-mode/playbooks/hillclimb.md) step 5 implementation per hypothesis |
 | judgment and prose | `judgment-prose` | General [Subagents](../upstream/pstack/skills/poteto-mode/SKILL.md#subagents) default for delegated judgment or prose when no workflow names a more specific role |
 | hardest tasks | `hardest-tasks` | Hardest implementation delegates from the same Subagents section, including difficult code work within a code playbook |
-| how explorer | `how-explorer` | [How](../upstream/pstack/skills/how/SKILL.md) step 2, one per angle on complex investigations |
-| how explainer | `how-explainer` | How steps 1 and 3, one explainer on either path |
+| how explorer | `how-explorer` | Optional existing [How](../upstream/pstack/skills/how/SKILL.md) setting for exploratory lanes on complex investigations |
+| how explainer | `how-explainer` | How's single explainer, including synthesis if exploratory lanes ran |
 | why investigators | `why-investigators` | [Why](../upstream/pstack/skills/why/SKILL.md) step 3, one per available evidence category |
 | why synthesizer | `why-synthesizer` | Why step 4, one evidence synthesizer |
 | reflect tooling | `reflect-tooling` | [Reflect](../upstream/pstack/skills/reflect/SKILL.md) step 2 tooling reviewer |
@@ -49,9 +49,15 @@ Use the upstream stage that selected the delegate to choose the profile key. Eac
 
 ## Resolve at delegation
 
-1. Before the first native delegation, read the current runtime's profile. Resolve each delegate using the matching role above. If no role matches the stage, inherit the current session. Use `hardest-tasks` for the hardest code delegates where pstack applies that tier. Use the routed skill's own roles when a playbook calls How, Why, Arena, Architect, Interrogate, Reflect, or Swarm.
-2. Use the role's saved pair or ordered list when set. For an unset role or an inheritance alias, use the current session. Resolve the cross-judge pool using the rules below. Use the runtime adapter's native fields and supported pairs in place of Cursor slugs, budget and speed instructions.
+1. Read the current runtime's profile before delegating. Use the actual stage's role from the table. Use `swarm-workers` for independent verification, including verification in Shipping and Autopilot. A saved `hardest-tasks` row still applies where the bundled playbook names it. With that row unset, use the implementation stage's usual role. If no role matches, inherit the current session.
+2. Use the role's saved pair or ordered list when set. For an unset role or an inheritance alias, use the current session. Resolve the cross-judge pool using the rules below. These settings take precedence over bundled Cursor slugs, budget and speed instructions. Treat each saved effort as the user's exact choice. The xhigh limit applies when generating recommendations.
 3. If a native call rejects a pair, or the runtime cannot apply one of its fields, report the restriction. For a role or panel slot, retry with session inheritance. For a judge, continue with the next eligible entry in the pool. Where runtime policy prevents delegation, continue supported local work and report the missing independent check.
+
+## Worker kickoff
+
+1. Start each delegate's brief with `Read <absolute path to the installed worker.md> before anything else.` Use [worker.md](worker.md) for mstack delegates, including fallback agents, routed skill reviewers, and PR verifiers. Give the child its role, scope, permitted actions, success criteria, and the installed paths it should read.
+2. Start a fresh delegate for each task, fix round, and retry. Pass the original brief, later directions and the previous result when relevant. Resume an existing worker only when its checkout, uncommitted changes, or live process needs to be retained, or when the active panel calls for a revision in the same seat.
+3. Associate the delegate ID with its mstack role and requested pair at launch. Read the runtime's metadata for the actual model and effort when available. Record any fallback or inheritance. Report fields that the runtime did not expose as unverified.
 
 ## Panels and cross-judging
 
