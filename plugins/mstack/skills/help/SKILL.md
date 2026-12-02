@@ -16,6 +16,7 @@ Show the relevant commands for the current runtime. In Codex, select `$mstack:<n
 | [setup-mstack](../setup-mstack/SKILL.md) | Configure models and reasoning effort, and find project verification setup. |
 | [how](../how/SKILL.md) | Understand code flow or where a change belongs. |
 | [interrogate](../interrogate/SKILL.md) | Challenge a change or design and reproduce findings. |
+| [sharpen](../sharpen/SKILL.md) | Rewrite a task prompt with concrete methods, evidence, and experiments. |
 | [reframe](../reframe/SKILL.md) | Learn expert terms for a problem and rewrite its description with verified sources. |
 | [create-verification-skill](../create-verification-skill/SKILL.md) | Create a project skill that drives the real CLI, UI, or service. |
 | [create-formal-verification-skill](../create-formal-verification-skill/SKILL.md) | Create a project skill that checks an invariant. |
