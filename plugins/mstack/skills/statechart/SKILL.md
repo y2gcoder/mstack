@@ -1,8 +1,8 @@
 ---
 name: statechart
-description: "Model and check an observable state machine, then render a statechart."
+description: "Check a TLA+ state model or audit a Lean 4 theorem and draw its dependency graph and proof tree."
 disable-model-invocation: true
-argument-hint: "[feature or workflow]"
+argument-hint: "[feature | SPEC.tla | FILE.lean THEOREM]"
 allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 
