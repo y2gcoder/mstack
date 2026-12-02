@@ -24,6 +24,17 @@ class HelpClaims(unittest.TestCase):
                 self.assertEqual(check_help(json.dumps(answer), runtime, False), [])
 
 
+    def test_help_can_give_an_invocation_in_prose(self):
+        answer = {
+            "registered": True,
+            "direct": "Choose `$mstack:sharpen` and enter your request.",
+            "moonpa": "Send `$mstack:moonpa-mode Use sharpen on this request: <request>`.",
+        }
+        self.assertEqual(check_help(json.dumps(answer), "codex", True), [])
+        answer["direct"] = "Send `$mstack:sharpening <request>`."
+        self.assertEqual(check_help(json.dumps(answer), "codex", True),
+                         ["Help did not give the registered direct invocation"])
+
 class RouteEvidence(unittest.TestCase):
     def test_missing_read_and_unavailable_runtime_have_distinct_verdicts(self):
         run = Run(invocation="/mstack:sharpen", output="Rewritten brief")

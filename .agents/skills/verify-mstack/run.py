@@ -58,7 +58,9 @@ def json_answer(answer):
 
 
 def names_command(invocation, command):
-    return isinstance(invocation, str) and re.match(re.escape(command) + r"(?=$|\s)", invocation)
+    return isinstance(invocation, str) and re.search(
+        r"(?<![\w:/\$-])" + re.escape(command) + r"(?=$|[\s`])", invocation,
+    ) is not None
 
 
 def check_help(answer, runtime, registered):
