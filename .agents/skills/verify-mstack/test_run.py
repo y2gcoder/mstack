@@ -1,7 +1,8 @@
 import json
 import unittest
 
-from run import CASE, check_help
+from run import CASE, SHARPEN, check_help, check_route
+from runtimes import Run
 
 
 class HelpClaims(unittest.TestCase):
@@ -21,3 +22,11 @@ class HelpClaims(unittest.TestCase):
                 self.assertEqual(check_help(json.dumps(answer), runtime, True), [])
                 answer.update(registered=False, direct=None)
                 self.assertEqual(check_help(json.dumps(answer), runtime, False), [])
+
+
+class RouteEvidence(unittest.TestCase):
+    def test_missing_read_and_unavailable_runtime_have_distinct_verdicts(self):
+        run = Run(invocation="/mstack:sharpen", output="Rewritten brief")
+        self.assertEqual(check_route(run, SHARPEN, ("path/to/skill",))[0], "FAIL")
+        run.blocked = "Authentication unavailable"
+        self.assertEqual(check_route(run, SHARPEN, ("path/to/skill",))[0], "BLOCKED")
