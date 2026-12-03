@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { killGroup } from "../kill.ts";
 import { parseFacts } from "./frontends/facts.ts";
 import { type Facts, SUPPORTED_LEAN } from "./ir.ts";
 import {
@@ -44,6 +45,7 @@ function runChild(input: RunChildInput): Promise<SpawnResult> {
       child = spawn(input.file, input.args, {
         cwd: input.cwd,
         env: input.env,
+        detached: process.platform !== "win32" && input.signal !== undefined,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       });
@@ -69,9 +71,8 @@ function runChild(input: RunChildInput): Promise<SpawnResult> {
     let settled = false;
 
     const onAbort = () => {
-      try {
-        child.kill("SIGKILL");
-      } catch {}
+      if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
+        void killGroup(child.pid);
     };
     input.signal?.addEventListener("abort", onAbort, { once: true });
 

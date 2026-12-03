@@ -16,9 +16,13 @@ Work in a scratch folder outside the repo. Write a TLA+ spec and its config. The
 <skill dir>/scripts/statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR]
 ```
 
-`scripts/statechart.ts` is TypeScript, so run it with a runtime that can execute TypeScript.
+`scripts/statechart` is the POSIX launcher. On native Windows, use Node 22.18 to 22.x or Node 23.6 or later, and pass the same arguments to `statechart.ts`:
 
-The first run installs TLC and Java with mise and needs the network.
+```powershell
+node --disable-warning=ExperimentalWarning "<skill dir>/scripts/statechart.ts" SPEC.tla
+```
+
+The first TLA+ run installs TLC and Java with mise and needs the network. You can also set `TLA2TOOLS` to the path of `tla2tools.jar` and `JAVA` to a Java 11+ executable. With Java already on `PATH`, set `TLA2TOOLS` only.
 
 ### Lean 4 proofs
 
@@ -27,6 +31,8 @@ Run against a `.lean` file pinned to Lean `v4.34.1`, or a standalone `.lean` fil
 ```sh
 <skill dir>/scripts/statechart FILE.lean THEOREM [--view FILE] [--tactics] [--out DIR]
 ```
+
+On native Windows, use `node --disable-warning=ExperimentalWarning "<skill dir>/scripts/statechart.ts" FILE.lean THEOREM`. Use an elan toolchain on `PATH` or set `LEAN_SYSROOT` to the Lean installation.
 
 - `THEOREM` takes a full declaration name or a unique dotted suffix in `FILE.lean`. Unsafe declarations and non-theorem definitions exit 2.
 - Point `--out` at a scratch folder allowed by the repository so charts stay out of the diff. Without `--out`, output goes to `<short-theorem>-proof` beside `FILE.lean`.
@@ -115,7 +121,7 @@ The compiler enforces three soundness rules:
 - Exit `0` means a closed proof that uses at most `propext`, `Classical.choice`, and `Quot.sound`.
 - Exit `1` means an audit finding: `sorry`, a failing step in the target theorem, an open goal, unchecked native code such as `native_decide` or `Lean.ofReduceBool`, or a custom axiom.
 - Exit `2` means invalid arguments, a bad `--view` export or soundness violation, an unsupported Lean pin, a `module`-header file, a missing or ambiguous theorem, or a `checkAxioms` or `checkTree` invariant failure.
-- Exit `130` or `143` means `SIGINT` or `SIGTERM` stopped the run, killed the worker process group, and wrote nothing.
+- Exit `130` or `143` means `SIGINT` or `SIGTERM` stopped the run, killed the worker processes, and wrote nothing. On native Windows, `Ctrl+C` sends `SIGINT`.
 
 Tactic extraction elaborates package code, so Lean charts explain proofs and do not replace a standalone build or axiom verification gate.
 
