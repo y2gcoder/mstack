@@ -56,8 +56,6 @@ how explorer: grok-4.7-xhigh-fast
 how explainer: claude-opus-5-5-xhigh
 why investigators: grok-4.7-xhigh-fast
 why synthesizer: claude-opus-5-5-xhigh
-reflect tooling: grok-4.7-xhigh-fast
-reflect judgment, divergent, synthesizer: claude-opus-5-5-xhigh
 arena runners: claude-opus-5-5-xhigh, grok-4.7-xhigh-fast
 arena cross-judge pool: claude-opus-5-5-xhigh, grok-4.7-xhigh-fast
 swarm workers: grok-4.7-xhigh-fast

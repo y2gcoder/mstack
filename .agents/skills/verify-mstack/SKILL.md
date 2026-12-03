@@ -5,7 +5,7 @@ description: "Replay mstack's real skill entry points in isolated Codex and Clau
 
 # Verify mstack
 
-Use the [mstack Eval playbook](../../../plugins/mstack/skills/mstack/references/eval.md) and [independent PR verification](../../../plugins/mstack/skills/mstack/references/pr-verification.md) for the evidence and verdict conventions. The first case is [sharpen](cases/sharpen/README.md).
+Use the [mstack Eval playbook](../../../plugins/mstack/skills/mstack/references/eval.md) and [independent PR verification](../../../plugins/mstack/skills/mstack/references/pr-verification.md) for the evidence and verdict conventions. Choose [sharpen](cases/sharpen/README.md) or [reflect](cases/reflect/README.md).
 
 Run from the repository root with the pinned Python and authenticated local CLIs. On macOS, add `--claude-keychain` if your existing Claude subscription credentials live in Keychain. Use a new evidence directory per run.
 
@@ -13,6 +13,12 @@ Run from the repository root with the pinned Python and authenticated local CLIs
 mise exec -- python -B .agents/skills/verify-mstack/run.py \
   --base 2ec6049 --head daf67f3 --runtime both --check-eval HEAD \
   --claude-keychain --evidence .mstack-evidence/sharpen-historical
+```
+
+```sh
+mise exec -- python -B .agents/skills/verify-mstack/run.py \
+  --case reflect --base v0.5.0 --head HEAD --runtime both --check-eval HEAD \
+  --claude-keychain --evidence .mstack-evidence/reflect
 ```
 
 Use `--head HEAD` to verify the current committed version, or select either `--runtime codex` or `--runtime claude`. The `--check-eval REV` option independently checks the installed Eval entry point at that revision. The runner supports Codex file-backed authentication or `OPENAI_API_KEY`, and Claude Code file-backed authentication, macOS Keychain opt-in, `CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY`. Claude Code also runs the Sonnet judge, including for a Codex-only comparison.

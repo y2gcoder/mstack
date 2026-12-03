@@ -21,7 +21,10 @@ class Run:
     models: list = field(default_factory=list)
     effort: str | None = None
     invocation: str | None = None
+    invocation_event: str | None = None
     reads: dict = field(default_factory=dict)
+    file_edits: list = field(default_factory=list)
+    project_changes: list = field(default_factory=list)
     output: str = ""
     blocked: str | None = None
 
@@ -43,6 +46,7 @@ def isolated_env(runtime, room, claude_keychain=False):
                 shutil.copyfile(source, profile / "auth.json")
     else:
         env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
         for key in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
             if os.getenv(key):
                 env[key] = os.environ[key]
@@ -72,12 +76,15 @@ def install_codex(source, env):
                        check=True, timeout=TIMEOUT)
 
 
-def run_codex(room, env, skill, prompt, markers, schema=None):
+def run_codex(room, env, skill, prompt, markers, schema=None, project=False):
     run = Run()
     events = queue.Queue()
     deadline = monotonic() + TIMEOUT
+    args = ["codex", "app-server", "-c", "shell_environment_policy.inherit=none"]
+    if project:
+        args += ["--disable", "multi_agent", "--disable", "multi_agent_v2"]
     with subprocess.Popen(
-        ["codex", "app-server", "-c", "shell_environment_policy.inherit=none"],
+        args,
         cwd=room, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, text=True,
     ) as process:
@@ -124,7 +131,8 @@ def run_codex(room, env, skill, prompt, markers, schema=None):
             if skill not in run.commands:
                 return run
             thread = request("thread/start", {
-                "cwd": str(room), "sandbox": "read-only", "approvalPolicy": "never", "ephemeral": True,
+                "cwd": str(room), "sandbox": "workspace-write" if project else "read-only",
+                "approvalPolicy": "never", "ephemeral": True,
             }, 3)
             run.effort = thread.get("reasoningEffort")
             if thread.get("model"):
@@ -151,6 +159,9 @@ def run_codex(room, env, skill, prompt, markers, schema=None):
                         for entry in item["content"]
                     ):
                         run.invocation = f"${skill}"
+                        run.invocation_event = "item/completed userMessage with selected skill path"
+                    if item["type"] == "fileChange":
+                        run.file_edits.extend(change["path"] for change in item["changes"])
                     if item["type"] == "agentMessage" and item.get("phase") != "commentary":
                         run.output = item["text"]
                     if item["type"] == "commandExecution" and item.get("exitCode") == 0:
@@ -158,8 +169,13 @@ def run_codex(room, env, skill, prompt, markers, schema=None):
                         output = item.get("aggregatedOutput") or ""
                         from_bundle = str(skill_directory) in command or Path(item["cwd"]).is_relative_to(skill_directory)
                         for path, marker in markers.items():
-                            nominal = path.removeprefix("mstack/")
-                            if from_bundle and nominal in command and marker in output:
+                            if path.startswith("project/"):
+                                nominal = path.removeprefix("project/")
+                                from_project = str(room / nominal) in command or Path(item["cwd"]) == room
+                                referenced = from_project and nominal in command
+                            else:
+                                referenced = from_bundle and path.removeprefix("mstack/") in command
+                            if referenced and marker in output:
                                 run.reads[path] = {"command": command, "excerpt": marker, "exit_code": 0}
                 if method == "turn/completed":
                     if params["turn"]["status"] != "completed":
@@ -174,7 +190,7 @@ def run_codex(room, env, skill, prompt, markers, schema=None):
     return run
 
 
-def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=None):
+def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=None, project=False):
     run = Run()
     args = [
         "claude", "-p", "--setting-sources", "", "--strict-mcp-config",
@@ -182,18 +198,26 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         "--permission-mode", "dontAsk",
     ]
     if plugin:
-        args += ["--plugin-dir", str(plugin), "--tools", "Read,Skill", "--allowedTools", "Read,Skill"]
+        tools = "Read,Skill,Edit,Write" if project else "Read,Skill"
+        allowed = "Read,Skill,Edit(./**),Write(./**)" if project else tools
+        args += ["--plugin-dir", str(plugin), "--tools", tools, "--allowedTools", allowed]
     else:
         args += ["--tools", ""]
     if schema:
         args += ["--json-schema", json.dumps(schema)]
     if model:
         args += ["--model", model]
+    input_message = None
     if skill:
-        prompt = f"/{skill} {prompt}"
+        args += ["--input-format", "stream-json", "--replay-user-messages"]
+        input_message = json.dumps({"type": "user", "message": {
+            "role": "user", "content": f"/{skill} {prompt}",
+        }}) + "\n"
+    else:
+        args += ["--", prompt]
     try:
-        process = subprocess.run([*args, "--", prompt], cwd=room, env=env, capture_output=True,
-                                 text=True, timeout=TIMEOUT)
+        process = subprocess.run(args, cwd=room, env=env, capture_output=True,
+                                 input=input_message, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         run.blocked = "Claude Code timed out"
         return run
@@ -204,8 +228,12 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         if event["type"] == "system" and event["subtype"] == "init":
             if "slash_commands" in event:
                 run.commands = {name: None for name in event["slash_commands"] if name.startswith("mstack:")}
-            if skill and skill in (run.commands or {}):
+        if event["type"] == "user" and event.get("isReplay") and skill:
+            content = event["message"]["content"]
+            command = f"<command-name>/{skill}</command-name>"
+            if isinstance(content, str) and command in content.splitlines():
                 run.invocation = f"/{skill}"
+                run.invocation_event = command
         if event["type"] == "assistant":
             message = event["message"]
             resolved = message.get("model")
@@ -214,13 +242,17 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
             for block in message["content"]:
                 if block["type"] == "tool_use" and block["name"] == "Read":
                     reads[block["id"]] = block["input"].get("file_path", "")
+                if block["type"] == "tool_use" and block["name"] in ("Edit", "Write"):
+                    run.file_edits.append(block["input"].get("file_path", ""))
         if event["type"] == "user" and isinstance(event["message"]["content"], list):
             for block in event["message"]["content"]:
                 if block.get("type") == "tool_result" and not block.get("is_error"):
                     tool_id = block["tool_use_id"]
-                    source = Path(reads.get(tool_id, "")).resolve()
+                    source = (room / reads.get(tool_id, "")).resolve()
                     for path, marker in markers.items():
-                        if source == plugin / "skills" / path and marker in str(block.get("content", "")):
+                        target = (room / path.removeprefix("project/") if path.startswith("project/")
+                                  else plugin / "skills" / path)
+                        if source == target and marker in str(block.get("content", "")):
                             run.reads[path] = {"path": str(source), "tool_id": tool_id, "excerpt": marker}
         if event["type"] == "result":
             result = event

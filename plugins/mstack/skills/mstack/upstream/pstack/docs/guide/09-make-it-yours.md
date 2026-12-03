@@ -28,7 +28,7 @@ Right after a task that taught you something, run:
 /reflect that took way too long. capture what we learned so the next run doesn't repeat it.
 ```
 
-[`/reflect`](../../skills/reflect/SKILL.md) sends the transcript to three parallel reviewers, then a synthesizer sorts the proposals into `Accepted`, `Rejected`, and `Backlog` and waits for your approval before any skill changes. Approve a proposal only if it would change a future decision. One weird session is an anecdote, not a rule.
+[`Reflect`](../../skills/reflect/SKILL.md) reviews the session in the current agent and sorts findings into `Accepted`, `Rejected`, and `Backlog`. It waits for your approval before making any skill changes. In mstack, use `$mstack:reflect` in Codex or `/mstack:reflect` in Claude Code.
 
 ## Fix the environment with `/correct`
 
