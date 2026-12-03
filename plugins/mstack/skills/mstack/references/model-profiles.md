@@ -30,19 +30,17 @@ Use the upstream stage that selected the delegate to choose the profile key. Eac
 | pstack setting | mstack key | Native delegation |
 | --- | --- | --- |
 | feature, refactoring | `feature-refactoring` | [Feature](../upstream/pstack/skills/poteto-mode/playbooks/feature.md) step 4 and [Refactoring](../upstream/pstack/skills/poteto-mode/playbooks/refactoring.md) step 5 code edits |
-| bug-fix | `bug-fix` | [Bug fix](../upstream/pstack/skills/poteto-mode/playbooks/bug-fix.md) step 3 fix implementation. Step 2 uses the routed How and Why roles. |
+| bug-fix | `bug-fix` | [Bug fix](../upstream/pstack/skills/poteto-mode/playbooks/bug-fix.md) step 3 fix implementation. Step 2 routes through How and Why. |
 | perf-issue | `perf-issue` | [Perf issue](../upstream/pstack/skills/poteto-mode/playbooks/perf-issue.md) step 3 implementation |
 | hillclimb | `hillclimb` | [Hillclimb](../upstream/pstack/skills/poteto-mode/playbooks/hillclimb.md) step 5 implementation per hypothesis |
 | judgment and prose | `judgment-prose` | General [Subagents](../upstream/pstack/skills/poteto-mode/SKILL.md#subagents) default for delegated judgment or prose when no workflow names a more specific role |
 | hardest tasks | `hardest-tasks` | Hardest implementation delegates from the same Subagents section, including difficult code work within a code playbook |
 | how explorer | `how-explorer` | Optional existing [How](../upstream/pstack/skills/how/SKILL.md) setting for exploratory lanes on complex investigations |
 | how explainer | `how-explainer` | How's single explainer, including synthesis if exploratory lanes ran |
-| why investigators | `why-investigators` | [Why](../upstream/pstack/skills/why/SKILL.md) step 3, one per available evidence category |
-| why synthesizer | `why-synthesizer` | Why step 4, one evidence synthesizer |
 | arena runners | `arena-runners` | Artifact-producing panel for [Arena](../upstream/pstack/skills/arena/SKILL.md) phases A–B |
 | arena cross-judge pool | `arena-cross-judge-pool` | Ordered selection for one judge in Arena phase C, including the Arena run inside Architect |
 | swarm workers | `swarm-workers` | [Swarm](../upstream/pstack/skills/swarm/SKILL.md) phases A–B worker default, including verification lanes such as [Multi-phase plan](../upstream/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md). A race or comparison can explicitly assign a different model to an arm. |
-| architect runners | `architect-runners` | Panel for [Architect](../upstream/pstack/skills/architect/SKILL.md) phase B, in place of Arena runners. Its phase A grounding uses `how-explorer` and `how-explainer` as called by How, plus the Why roles when Why is called. |
+| architect runners | `architect-runners` | Panel for [Architect](../upstream/pstack/skills/architect/SKILL.md) phase B, in place of Arena runners. Its phase A grounding uses `how-explorer` and `how-explainer` as called by How. |
 | interrogate reviewers | `interrogate-reviewers` | Panel for [Interrogate](../upstream/pstack/skills/interrogate/SKILL.md) Fan out. Verify each finding separately as the skill requires. |
 
 ## Resolve at delegation
