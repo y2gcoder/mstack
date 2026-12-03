@@ -39,8 +39,6 @@ Use the upstream stage that selected the delegate to choose the profile key. Eac
 | how explainer | `how-explainer` | How's single explainer, including synthesis if exploratory lanes ran |
 | why investigators | `why-investigators` | [Why](../upstream/pstack/skills/why/SKILL.md) step 3, one per available evidence category |
 | why synthesizer | `why-synthesizer` | Why step 4, one evidence synthesizer |
-| reflect tooling | `reflect-tooling` | [Reflect](../upstream/pstack/skills/reflect/SKILL.md) step 2 tooling reviewer |
-| reflect judgment, divergent, synthesizer | `reflect-judgment` | Reflect step 2 judgment and divergent reviewers and step 3 synthesizer |
 | arena runners | `arena-runners` | Artifact-producing panel for [Arena](../upstream/pstack/skills/arena/SKILL.md) phases A–B |
 | arena cross-judge pool | `arena-cross-judge-pool` | Ordered selection for one judge in Arena phase C, including the Arena run inside Architect |
 | swarm workers | `swarm-workers` | [Swarm](../upstream/pstack/skills/swarm/SKILL.md) phases A–B worker default, including verification lanes such as [Multi-phase plan](../upstream/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md). A race or comparison can explicitly assign a different model to an arm. |

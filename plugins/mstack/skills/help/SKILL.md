@@ -19,6 +19,7 @@ With no arguments, show the whole table. When asked about a listed command, give
 | [how](../how/SKILL.md) | Understand code flow or where a change belongs. |
 | [interrogate](../interrogate/SKILL.md) | Challenge a change or design and reproduce findings. |
 | [sharpen](../sharpen/SKILL.md) | Rewrite a task prompt with concrete methods, evidence, and experiments. |
+| [reflect](../reflect/SKILL.md) | Review a session and propose durable improvements to existing skills. You can also ask `moonpa-mode` to run reflect. |
 | [reframe](../reframe/SKILL.md) | Learn expert terms for a problem and rewrite its description with verified sources. |
 | [create-verification-skill](../create-verification-skill/SKILL.md) | Create a project skill that drives the real CLI, UI, or service. |
 | [create-formal-verification-skill](../create-formal-verification-skill/SKILL.md) | Create a project skill that checks an invariant. |
