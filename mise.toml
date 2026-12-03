@@ -3,6 +3,7 @@
 [tools]
 gitleaks = "8.30.1"
 lefthook = "2.2.2"
+python = "3.14.10"
 # 스택 도구(node, pnpm, java 등)를 정확한 버전으로 추가한다.
 
 # OP_ACCOUNT는 mise.local.toml(gitignore)에 둔다. 예시는 mise.local.toml.example.

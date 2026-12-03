@@ -33,3 +33,7 @@ Use the explicit `/mstack:setup-mstack` skill for the model configuration mentio
 ## Independent PR verification
 
 For the independent verdict in Shipping, Autopilot, or a direct `verify-pr` request, follow [independent PR verification](pr-verification.md). Start a fresh `Agent` without the author's conversation. Give it isolated checkout paths, revision IDs and the bundled reference path. Keep the proposed code read-only for the verifier while allowing the isolated runtime state and evidence required by the real user path. If the agent lacks that execution surface, report a blocked verdict.
+
+## Eval
+
+For an [Eval](eval.md), use a fresh Claude Code session with the designated plugin loaded. The CLI can load a local revision with `--plugin-dir` and record command registration and successful `Read` results with stream JSON. Record the assistant model from that session. Give a fresh native judge only the blind packet and use the session’s resolved model metadata to verify its model.

@@ -47,3 +47,7 @@ When independent review or delegation is unavailable, perform the supported chec
 ## Independent PR verification
 
 For the independent verdict in Shipping, Autopilot, or a direct `verify-pr` request, follow [independent PR verification](pr-verification.md). Use a fresh native subagent with history forking disabled and read-only access to the proposed changes. The verifier can write isolated runtime state and evidence when the verification path needs it. Pass the bundled reference path and the revision IDs. If the available tools cannot give the delegate the real execution surface, report a blocked verdict.
+
+## Eval
+
+For an [Eval](eval.md), use an isolated Codex session pointed at the designated plugin installation when testing registration or skill selection. Use the app server’s skill list and skill-picker input for explicit invocations. Check the current thread’s completed tool results for successful reads and its runtime metadata for the model. For a fresh native judge, turn off history forking and send only the blind packet.

@@ -1,0 +1,9 @@
+# sharpen
+
+[The request](request.txt) describes a synthetic CSV tool. Replay it unchanged through standalone `sharpen` and through `moonpa-mode`; the latter explicitly names the bundled workflow. The [rubric](rubric.md) stays with the judge.
+
+For the historical comparison, `2ec6049` should have the bundled skill without a standalone registration, and `daf67f3` should expose the standalone command in both CLIs. The required head checks are direct invocation, routed invocation, successful reads of the bundled skill, matching help claims, and a passing score on each semantic criterion for both routes. The historical baseline's routed result gets scored for comparison. Its score can vary because the earlier skill does not require an experiment.
+
+The runner exports only the plugin and its local marketplace from each Git revision. Each turn runs in a fresh synthetic working directory, with a disposable runtime profile and no inherited session. For Codex, the app server's `skills/list` supplies registration and the selected skill path. A successful shell result containing the skill text establishes a read from the isolated plugin. For Claude Code, the stream's init event supplies the slash-command list. A successful `Read` tool result linked to the exact plugin file supplies the read evidence. Compare the help response to that session's registry. The [wrong-help input](wrong-help.json) gives the right command names and falsely denies the direct command is registered. The checker must reject that claim.
+
+The runner keeps a local receipt with full Git IDs, CLI versions, model metadata, command listings, matching read events and synthetic replies. The blind judge receives only the shared request, criteria, and shuffled replies with neutral labels. Check the judge's reasons against the saved replies. Keep evidence separate from scratch profiles, which are removed at the end of the run.

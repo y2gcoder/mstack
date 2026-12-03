@@ -1,0 +1,1 @@
+Help me rewrite this request before I hand it over. I need a small command-line tool that summarizes the columns in large CSV files. I’m torn between streaming rows and loading the whole file. I also haven’t decided what tone the error messages should have.

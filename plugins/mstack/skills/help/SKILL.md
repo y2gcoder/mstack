@@ -8,7 +8,9 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 # mstack help
 
-Show the relevant commands for the current runtime. In Codex, select `$mstack:<name>` in the skill picker. In Claude Code, enter `/mstack:<name>`. With no arguments, show the whole list. With a task or question, recommend the matching command and give one invocation the user can send.
+The table below lists the standalone commands registered by this copy of the plugin. When asked whether a named workflow has a standalone command, look up its row and use the row to answer. The skill picker in Codex uses `$mstack:<name>`. Claude Code uses `/mstack:<name>`. Explicit-only skills are registered for manual invocation, including in turns where the model only sees the automatic-invocation list.
+
+With no arguments, show the whole table. When asked about a listed command, give the current runtime's invocation and any other invocation route the user requests.
 
 | Skill | Use it to |
 | --- | --- |
@@ -21,6 +23,7 @@ Show the relevant commands for the current runtime. In Codex, select `$mstack:<n
 | [create-verification-skill](../create-verification-skill/SKILL.md) | Create a project skill that drives the real CLI, UI, or service. |
 | [create-formal-verification-skill](../create-formal-verification-skill/SKILL.md) | Create a project skill that checks an invariant. |
 | [statechart](../statechart/SKILL.md) | Check a TLA+ state model or visualize and audit a Lean 4 proof. |
+| [eval](../eval/SKILL.md) | Compare how changes affect agent behavior in fresh sessions. |
 | [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
 | [help](SKILL.md) | Find a command. |
 

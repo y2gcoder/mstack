@@ -1,0 +1,20 @@
+---
+name: verify-mstack
+description: "Replay mstack's real skill entry points in isolated Codex and Claude Code sessions, compare revisions, and inspect the evidence."
+---
+
+# Verify mstack
+
+Use the [mstack Eval playbook](../../../plugins/mstack/skills/mstack/references/eval.md) and [independent PR verification](../../../plugins/mstack/skills/mstack/references/pr-verification.md) for the evidence and verdict conventions. The first case is [sharpen](cases/sharpen/README.md).
+
+Run from the repository root with the pinned Python and authenticated local CLIs. On macOS, add `--claude-keychain` if your existing Claude subscription credentials live in Keychain. Use a new evidence directory per run.
+
+```sh
+mise exec -- python -B .agents/skills/verify-mstack/run.py \
+  --base 2ec6049 --head daf67f3 --runtime both --check-eval HEAD \
+  --claude-keychain --evidence .mstack-evidence/sharpen-historical
+```
+
+Use `--head HEAD` to verify the current committed version, or select either `--runtime codex` or `--runtime claude`. The `--check-eval REV` option independently checks the installed Eval entry point at that revision. The runner supports Codex file-backed authentication or `OPENAI_API_KEY`, and Claude Code file-backed authentication, macOS Keychain opt-in, `CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY`. Claude Code also runs the Sonnet judge, including for a Codex-only comparison.
+
+Read `summary.json` first. An exit of 0 means all required checks passed, 1 means observed behavior failed a check, and 2 means a prerequisite or execution surface was unavailable. Read the individual session evidence and, when present, the blind packet, judge response, and label map. Review every candidate answer against the frozen criteria before using the verdict to recommend a change or report a PR result.

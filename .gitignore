@@ -19,3 +19,7 @@ gitleaks-report*
 .vscode/
 
 # 빌드 산출물은 스택에 맞춰 추가한다.
+
+# 로컬 mstack 검증 기록과 Python 바이트코드
+.mstack-evidence/
+__pycache__/
