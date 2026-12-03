@@ -46,6 +46,7 @@ def isolated_env(runtime, room, claude_keychain=False):
                 shutil.copyfile(source, profile / "auth.json")
     else:
         env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
         for key in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
             if os.getenv(key):
                 env[key] = os.environ[key]

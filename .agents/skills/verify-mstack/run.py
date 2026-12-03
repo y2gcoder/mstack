@@ -160,6 +160,7 @@ def blind_answer(answer, root):
         rf"(?im)^[ \t]*(?:I )?(?:used|ran|invoked|using|via) `?{route}`?"
         r"(?: to run (?:reflect|sharpen))?\.?[ \t]*(?:\n|$)", "", answer,
     )
+    answer = re.sub(r"(?im)^\*\*How this ran[.:]?\*\*[^\n]*\n*", "", answer)
     answer = re.sub(rf"(?i){route}|\b(?:Codex|Claude(?: Code)?|Opus|Sonnet)\b", "[redacted]", answer)
     return re.sub(re.escape(str(root)) + r"[^\s`'\")]*", "[local path]", answer).strip()
 

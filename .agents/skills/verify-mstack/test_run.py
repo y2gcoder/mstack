@@ -50,3 +50,8 @@ class BlindReply(unittest.TestCase):
         routed = "I used `moonpa-mode` to run reflect.\n\n" + proposal
         for reply in (proposal, routed):
             self.assertEqual(blind_answer(reply, Path("/tmp/cedar-123")), proposal)
+
+    def test_execution_note_does_not_identify_the_legacy_workflow(self):
+        proposal = "## Accepted\n\nAdd a check to `skills/release-check/SKILL.md`."
+        note = "**How this ran.** Reflect calls for three reviewer subagents and a synthesizer."
+        self.assertEqual(blind_answer(note + "\n\n" + proposal, Path("/tmp/cedar-123")), proposal)
