@@ -125,17 +125,21 @@ def check_route(run, skill, paths):
     return ("FAIL" if failures else "PASS"), failures
 
 
+def blind_answer(answer, root):
+    route = r"(?<![\w-])(?:[$/]?mstack:[\w-]+|moonpa[- ]mode)\b"
+    answer = re.sub(
+        rf"(?im)^[ \t]*(?:I )?(?:used|ran|invoked|using|via) `?{route}`?"
+        r"(?: to run (?:reflect|sharpen))?\.?[ \t]*(?:\n|$)", "", answer,
+    )
+    answer = re.sub(rf"(?i){route}|\b(?:Codex|Claude(?: Code)?|Opus|Sonnet)\b", "[redacted]", answer)
+    return re.sub(re.escape(str(root)) + r"[^\s`'\")]*", "[local path]", answer).strip()
+
+
 def attest_blind(root, evidence, outputs, request, keychain):
     shuffled = list(outputs)
     secrets.SystemRandom().shuffle(shuffled)
     mapping = {f"Reply {i}": key for i, key in enumerate(shuffled, 1)}
-    answers = {}
-    for label, key in mapping.items():
-        answer = outputs[key].output
-        # Strip provenance if the reply echoed a runtime or one of the skill paths.
-        answer = re.sub(r"(?i)(?:\$|/)?mstack:[\w-]+|\b(?:Codex|Claude(?: Code)?|Opus|Sonnet)\b",
-                        "[redacted]", answer)
-        answers[label] = re.sub(re.escape(str(root)) + r"[^\s`'\")]*", "[local path]", answer)
+    answers = {label: blind_answer(outputs[key].output, root) for label, key in mapping.items()}
     packet = {"request": request, "criteria": (CASE / "rubric.md").read_text(), "replies": answers}
     save(evidence, "blind-packet.json", packet)
     judge_home = root / "reader"

@@ -1,7 +1,8 @@
 import json
 import unittest
+from pathlib import Path
 
-from run import CASE, SHARPEN, check_help, check_route
+from run import CASE, SHARPEN, check_help, check_route, blind_answer
 from runtimes import Run
 
 
@@ -41,3 +42,11 @@ class RouteEvidence(unittest.TestCase):
         self.assertEqual(check_route(run, SHARPEN, ("path/to/skill",))[0], "FAIL")
         run.blocked = "Authentication unavailable"
         self.assertEqual(check_route(run, SHARPEN, ("path/to/skill",))[0], "BLOCKED")
+
+
+class BlindReply(unittest.TestCase):
+    def test_bare_moonpa_mode_lead_does_not_identify_the_route(self):
+        proposal = "## Accepted\n\nAdd a check to `skills/release-check/SKILL.md`."
+        routed = "I used `moonpa-mode` to run reflect.\n\n" + proposal
+        for reply in (proposal, routed):
+            self.assertEqual(blind_answer(reply, Path("/tmp/cedar-123")), proposal)
