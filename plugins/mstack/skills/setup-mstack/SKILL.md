@@ -22,10 +22,9 @@ Use this table for both `show` and `apply recommended`. Resolve the three model 
 
 | Roles | Recommendation |
 | --- | --- |
-| `why-investigators` | Lightweight, medium |
 | `swarm-workers` | General-purpose, high |
 | `feature-refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, `judgment-prose` | Judgment, xhigh |
-| `how-explainer`, `why-synthesizer` | Judgment, high |
+| `how-explainer` | Judgment, high |
 | `arena-runners`, `architect-runners`, `interrogate-reviewers` | Judgment high, then general-purpose high |
 | `arena-cross-judge-pool` | Judgment high, general-purpose high, then lightweight medium, in that order. Keep confirmed model pairs from distinct families. Save the same ordered candidates across sessions. Arena filters them against its parent model when it runs. |
 
