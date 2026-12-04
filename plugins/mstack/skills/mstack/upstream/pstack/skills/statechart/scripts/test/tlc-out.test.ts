@@ -4,10 +4,10 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
+import { posixOnly, REPLAY_JAVA, test } from "./posix.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
@@ -29,6 +29,7 @@ test(
   "each corpus spec's TLC output reads as plain TLC prints it at -workers 1",
   { skip, concurrency: 4 },
   async (t) => {
+    posixOnly(REPLAY_JAVA);
     await Promise.all(
       fs.readdirSync(corpus).map((name) =>
         t.test(name, async () => {

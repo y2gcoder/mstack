@@ -40,10 +40,11 @@ const install = (name: string, checkPkg: string, ...packages: string[]) => {
       return req;
     } catch {}
   }
+  const windows = process.platform === "win32";
   execFileSync(
     "npm",
-    ["install", "--prefix", dir, "--no-audit", "--no-fund", "--save-exact", ...packages],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    ["install", "--prefix", windows ? `"${dir}"` : dir, "--no-audit", "--no-fund", "--save-exact", ...packages],
+    { stdio: ["ignore", "pipe", "pipe"], shell: windows },
   );
   return createRequire(pkgJson);
 };

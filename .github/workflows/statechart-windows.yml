@@ -1,0 +1,232 @@
+# statechart 스킬을 네이티브 Windows에서 실제로 실행한다(이슈 #17, #18).
+# macOS 테스트는 플랫폼을 win32로 흉내만 낸다. 이 워크플로가 진짜 Windows에서 테스트 모음과
+# 문서에 적힌 PowerShell 실행 경로를 돌리고, 결과를 작업 요약에 적는다.
+# 캐시는 쓰지 않는다. 비밀값도 쓰지 않는다.
+name: statechart-windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - plugins/mstack/skills/mstack/upstream/pstack/skills/statechart/**
+      - .github/workflows/statechart-windows.yml
+  pull_request:
+    paths:
+      - plugins/mstack/skills/mstack/upstream/pstack/skills/statechart/**
+      - .github/workflows/statechart-windows.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: statechart-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SKILL: plugins/mstack/skills/mstack/upstream/pstack/skills/statechart
+  # 스킬이 npm으로 받는 의존성(fast-check 4.5.3)에도 7일 숙성 규칙을 건다.
+  npm_config_min_release_age: '7'
+
+jobs:
+  tla:
+    name: TLA+ 테스트 모음과 PowerShell 실행 (Java ${{ matrix.java }})
+    strategy:
+      fail-fast: false
+      matrix:
+        java:
+          # 기본은 mise가 쓰는 temurin-25다. 17은 스킬이 허용하는 11 이상 중 -Dstdout.encoding(JDK 19부터)이 없는 쪽을 본다.
+          # Temurin 25.0.5+8, 2026-10-22 게시. 확인: https://api.adoptium.net/v3/assets/feature_releases/25/ga, 2026-12-05
+          # Temurin 17.0.21+9, 2026-10-22 게시. 확인: https://api.adoptium.net/v3/assets/feature_releases/17/ga, 2026-12-05
+          - 25.0.5+8
+          - 17.0.21+9
+    # windows-latest가 가리키는 이미지다(windows-2025 = windows-2025-vs2026).
+    # 확인: https://github.com/actions/runner-images/blob/main/README.md, 2026-12-05
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # 테스트의 기대값 파일(chart.mmd, report.md 등)은 LF다. Windows 러너의 기본값 autocrlf=true가
+      # 줄 끝을 CRLF로 바꿔서 줄 끝만 다른 거짓 실패를 낸다. CRLF 입력은 종단 간 확인이 따로 만든다.
+      - name: 체크아웃 줄 끝을 LF로 둔다
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 런처가 요구하는 Node: 22.18~22.x 또는 23.6 이상.
+      # v24.22.3, 2026-11-10 게시. 확인: https://nodejs.org/dist/index.json, 2026-12-05
+      # v7.1.0, 2026-10-08 게시. 확인: https://github.com/actions/setup-node/releases/tag/v7.1.0, 2026-12-05
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+
+      # v6.3.0, 2026-11-14 게시. 확인: https://github.com/actions/setup-java/releases/tag/v6.3.0, 2026-12-05
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      # TLC는 스킬이 run.ts에 고정한 URL, 버전, sha256을 그대로 쓴다.
+      # tla2tools.jar v1.7.4, 2024-08-05 게시. 확인: https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4, 2026-12-05
+      - name: 고정된 TLC 내려받기와 체크섬 검증
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $pin = Get-Content -Raw "$env:SKILL/scripts/run.ts"
+          if ($pin -notmatch 'url=(?<url>https://\S+?/tla2tools\.jar),checksum=sha256:(?<sha>[0-9a-f]{64})\]@(?<version>[0-9.]+)') { throw 'run.ts에서 TLC 고정 줄을 찾지 못했다.' }
+          $dir = Join-Path $env:RUNNER_TEMP 'tlc'
+          New-Item -ItemType Directory $dir | Out-Null
+          $jar = Join-Path $dir 'tla2tools.jar'
+          Invoke-WebRequest -Uri $Matches.url -OutFile $jar
+          $actual = (Get-FileHash $jar -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $Matches.sha) { throw "tla2tools.jar sha256이 다르다: $actual, 기대 $($Matches.sha)" }
+          "TLA2TOOLS=$jar" >> $env:GITHUB_ENV
+          "TLC $($Matches.version) $($Matches.url) sha256 $actual 일치"
+          java -version
+
+      - name: 스킬 의존성 설치
+        working-directory: ${{ env.SKILL }}/scripts
+        run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+
+      # 종단 간 확인을 먼저 돌린다. 테스트 모음이 멈춰도 이 결과는 남는다.
+      - name: PowerShell로 실행하는 종단 간 확인
+        timeout-minutes: 15
+        run: ./${{ env.SKILL }}/scripts/test/windows-e2e.ps1 -Scripts "$env:SKILL/scripts" -Work "$env:RUNNER_TEMP\e2e" -Mode tla
+
+      # package.json의 test 스크립트를 그대로 쓴다. TLA2TOOLS가 라이브 TLC 테스트를 켠다.
+      # LEAN_SYSROOT는 두지 않아서 Lean 라이브 테스트는 건너뛴다(lean 작업이 따로 돌린다).
+      - name: 테스트 모음 (npm test)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        working-directory: ${{ env.SKILL }}/scripts
+        run: |
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          npm test 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\suite.log"
+          $code = $LASTEXITCODE
+          $log = Get-Content "$env:RUNNER_TEMP\suite.log"
+          $totals = $log | Select-String -Pattern '^ℹ (tests|pass|fail|cancelled|skipped|todo) ' | ForEach-Object { $_.Line -replace '^ℹ ', '' }
+          $failed = $log | Select-String -Pattern '^✖ ' | ForEach-Object { $_.Line } | Where-Object { $_ -ne '✖ failing tests:' } | Sort-Object -Unique
+          $skipped = $log | Select-String -Pattern '^﹣ ' | ForEach-Object { $_.Line }
+          $summary = @("### npm test 결과 (Windows, Lean 라이브 테스트 제외)", '', "종료 코드 $code", '', '```', ($totals -join "`n"), '```')
+          if ($failed) { $summary += @('', '실패한 테스트:', '', '```', ($failed -join "`n"), '```') }
+          if ($skipped) { $summary += @('', "건너뛴 테스트 $(@($skipped).Count)개:", '', '```', (($skipped | Select-Object -First 40) -join "`n"), '```') }
+          $summary -join "`n" >> $env:GITHUB_STEP_SUMMARY
+          exit $code
+
+  lean:
+    name: Lean 4 라이브 테스트와 PowerShell 실행
+    runs-on: windows-2025 # 위 tla 작업과 같은 이미지
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # 테스트의 기대값 파일(chart.mmd, report.md 등)은 LF다. Windows 러너의 기본값 autocrlf=true가
+      # 줄 끝을 CRLF로 바꿔서 줄 끝만 다른 거짓 실패를 낸다. CRLF 입력은 종단 간 확인이 따로 만든다.
+      - name: 체크아웃 줄 끝을 LF로 둔다
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+
+      # 스킬은 Windows용 Lean 내려받기를 고정하지 않는다. 문서대로 LEAN_SYSROOT에 설치본을 가리킨다.
+      # Lean v4.34.1(스킬이 지원하는 유일한 판), 2026-09-24 게시, windows.zip sha256은 릴리스 자산의 digest.
+      # 확인: https://github.com/leanprover/lean4/releases/tag/v4.34.1, 2026-12-05
+      - name: Lean 4.34.1 설치와 체크섬 검증
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $url = 'https://github.com/leanprover/lean4/releases/download/v4.34.1/lean-4.34.1-windows.zip'
+          $sha = '457698d4e2132243e899ff32178d7ae63c16431d09ed9ad524d859c3581992af'
+          $dir = Join-Path $env:RUNNER_TEMP 'lean'
+          New-Item -ItemType Directory $dir | Out-Null
+          $zip = Join-Path $dir 'lean.zip'
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          "내려받기 $([math]::Round($clock.Elapsed.TotalSeconds)) s"
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $sha) { throw "lean zip sha256이 다르다: $actual, 기대 $sha" }
+          $clock.Restart()
+          7z x -y "-o$dir\root" $zip | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z 종료 코드 $LASTEXITCODE" }
+          "압축 해제 $([math]::Round($clock.Elapsed.TotalSeconds)) s"
+          Remove-Item $zip
+          $lean = Get-ChildItem "$dir\root" -Recurse -Filter lean.exe | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
+          if (-not $lean) { throw 'bin\lean.exe를 찾지 못했다.' }
+          $sysroot = $lean.Directory.Parent.FullName
+          "LEAN_SYSROOT=$sysroot" >> $env:GITHUB_ENV
+          & "$sysroot\bin\lean.exe" --version
+          & "$sysroot\bin\lake.exe" --version
+
+      - name: 스킬 의존성 설치
+        working-directory: ${{ env.SKILL }}/scripts
+        run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+
+      - name: PowerShell로 실행하는 Lean 종단 간 확인
+        timeout-minutes: 15
+        run: ./${{ env.SKILL }}/scripts/test/windows-e2e.ps1 -Scripts "$env:SKILL/scripts" -Work "$env:RUNNER_TEMP\e2e" -Mode lean
+
+      # Lean 라이브 테스트가 있는 파일만 돌린다. package.json의 test 스크립트와 같은 node 명령에 파일 목록만 줄였다.
+      - name: Lean 테스트 파일
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        working-directory: ${{ env.SKILL }}/scripts
+        run: |
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          node --disable-warning=ExperimentalWarning --test test/lean-*.test.ts test/windows.test.ts 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\suite.log"
+          $code = $LASTEXITCODE
+          $log = Get-Content "$env:RUNNER_TEMP\suite.log"
+          $totals = $log | Select-String -Pattern '^ℹ (tests|pass|fail|cancelled|skipped|todo) ' | ForEach-Object { $_.Line -replace '^ℹ ', '' }
+          $failed = $log | Select-String -Pattern '^✖ ' | ForEach-Object { $_.Line } | Where-Object { $_ -ne '✖ failing tests:' } | Sort-Object -Unique
+          $summary = @("### Lean 테스트 파일 결과 (Windows, LEAN_SYSROOT 설정)", '', "종료 코드 $code", '', '```', ($totals -join "`n"), '```')
+          if ($failed) { $summary += @('', '실패한 테스트:', '', '```', ($failed -join "`n"), '```') }
+          $summary -join "`n" >> $env:GITHUB_STEP_SUMMARY
+          exit $code
+
+  mise:
+    name: 첫 실행이 mise로 Java와 TLC를 설치하는 경로
+    runs-on: windows-2025 # 위 tla 작업과 같은 이미지
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # 테스트의 기대값 파일(chart.mmd, report.md 등)은 LF다. Windows 러너의 기본값 autocrlf=true가
+      # 줄 끝을 CRLF로 바꿔서 줄 끝만 다른 거짓 실패를 낸다. CRLF 입력은 종단 간 확인이 따로 만든다.
+      - name: 체크아웃 줄 끝을 LF로 둔다
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+
+      # mise v2026.11.14, 2026-11-24 게시. 확인: https://github.com/jdx/mise/releases/tag/v2026.11.14, 2026-12-05
+      # 액션은 secrets-scan.yml이 쓰는 jdx/mise-action v5.2.7과 같은 커밋이다. 도구는 설치하지 않고 캐시도 쓰지 않는다.
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          version: 2026.11.14
+          install: false
+          cache: false
+
+      - name: 스킬 의존성 설치
+        working-directory: ${{ env.SKILL }}/scripts
+        run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+
+      - name: TLA2TOOLS와 JAVA 없이 첫 실행
+        run: |
+          mise --version
+          ./${{ env.SKILL }}/scripts/test/windows-e2e.ps1 -Scripts "$env:SKILL/scripts" -Work "$env:RUNNER_TEMP\e2e" -Mode mise

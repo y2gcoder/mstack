@@ -3,9 +3,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
+import { checkView } from "../frontends/view.ts";
+import { compile } from "../pipeline.ts";
 import { check, PINNED_FLAGS } from "../run.ts";
+import { posixOnly, REPLAY_JAVA, test } from "./posix.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
@@ -14,6 +17,7 @@ const read = (file: string) => fs.readFileSync(file, "utf8");
 
 for (const name of fs.readdirSync(corpus)) {
   test(`${name} gives the committed chart and report when TLC runs`, { skip }, () => {
+    posixOnly(REPLAY_JAVA);
     const dir = path.join(corpus, name);
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-"));
     const tlc = path.join(tmp, "tlc");
@@ -342,6 +346,7 @@ for (const [width, height, config, status, drawn, chart, header] of [
     `TLC keeps the chart within its budget of 500 states on a ${width} by ${height} grid with ${config}`,
     { skip },
     () => {
+      posixOnly(REPLAY_JAVA);
       const base = writeSpec(
         "Wide",
         [
@@ -427,15 +432,40 @@ test(
   async () => {
     const base = broken();
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-"));
-    const saved = process.env.TMPDIR;
-    process.env.TMPDIR = tmp;
+    const names = ["TMPDIR", "TEMP", "TMP"];
+    const saved = names.map((name) => process.env[name]);
+    for (const name of names) process.env[name] = tmp;
     try {
       await check(`${login}.tla`, `${login}.cfg`);
       await assert.rejects(check(`${base}.tla`, `${base}.cfg`), /SANY could not read/);
     } finally {
-      if (saved === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = saved;
+      names.forEach((name, i) => {
+        if (saved[i] === undefined) delete process.env[name];
+        else process.env[name] = saved[i];
+      });
     }
-    assert.deepEqual(fs.readdirSync(tmp), []);
+    // On Windows the JVM keeps its hsperfdata_USER folder in TEMP, not in java.io.tmpdir.
+    assert.deepEqual(
+      fs.readdirSync(tmp).filter((name) => !name.startsWith("hsperfdata_")),
+      [],
+    );
   },
 );
+
+for (const relativePaths of [undefined, true])
+  test(
+    `check() in a folder whose name is not ASCII gives the committed chart and report${relativePaths ? " when it hands Java names relative to its working directory" : ""}`,
+    { skip },
+    async () => {
+      const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), "경로 é");
+      fs.cpSync(path.join(corpus, "FirstRule"), dir, { recursive: true });
+      const result = await check(path.join(dir, "FirstRule.tla"), path.join(dir, "FirstRule.cfg"), {
+        relativePaths,
+      });
+      const files = new Map(compile(result, checkView({}, inspect)).files);
+      for (const name of ["chart.mmd", "report.md"]) {
+        const text = [...(files.get(name) ?? [])].map(String).join("");
+        assert.equal(`${text}\n`, read(path.join(corpus, "FirstRule", name)).replaceAll("\r\n", "\n"), name);
+      }
+    },
+  );

@@ -271,16 +271,48 @@ function* only(marks: Iterable<Mark>, rules: Set<string>) {
   }
 }
 
-export async function check(specFile: string, configFile: string): Promise<CheckResult> {
+const NON_ASCII = /[^\x00-\x7f]/;
+
+// Java on Windows decodes its command line with the ANSI code page, so a path with characters outside
+// it reaches Java as question marks. The working directory takes any characters. A run on such paths
+// hands Java names relative to the working directory, and copies the spec's modules and the jar into it.
+export async function check(
+  specFile: string,
+  configFile: string,
+  options: { relativePaths?: boolean } = {},
+): Promise<CheckResult> {
   const cfg = readConfig({ file: configFile, text: fs.readFileSync(configFile, "utf8") });
   const checks = readChecks({ configFile, config: cfg });
   const folder = path.dirname(path.resolve(specFile));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
   try {
     const tlc = await findTlc(dir);
+    const relative =
+      options.relativePaths ??
+      (process.platform === "win32" && [folder, dir, tlc.jar].some((p) => NON_ASCII.test(p)));
+    const named = (file: string) => (relative ? path.relative(dir, file) : file);
+    let library = folder;
+    let specPath = path.resolve(specFile);
+    let jar = tlc.jar;
+    if (relative) {
+      fs.mkdirSync(path.join(dir, "spec"));
+      for (const f of fs.readdirSync(folder))
+        if (f.endsWith(".tla")) fs.copyFileSync(path.join(folder, f), path.join(dir, "spec", f));
+      library = "spec";
+      specPath = path.join("spec", path.basename(specFile));
+      if (NON_ASCII.test(jar)) {
+        fs.copyFileSync(jar, path.join(dir, "tla2tools.jar"));
+        jar = "tla2tools.jar";
+      }
+    }
     const config = (name: string, sections: ConfigSection[], extra: string[]) => {
       fs.writeFileSync(path.join(dir, `${name}.cfg`), configText(sections, extra));
-      return [`-metadir`, path.join(dir, `meta-${name}`), "-config", path.join(dir, `${name}.cfg`)];
+      return [
+        `-metadir`,
+        named(path.join(dir, `meta-${name}`)),
+        "-config",
+        named(path.join(dir, `${name}.cfg`)),
+      ];
     };
     const runJava = (name: string, main: string, args: string[], jvm: string[] = []) => {
       const tmp = path.join(dir, `tmp-${name}`);
@@ -291,12 +323,12 @@ export async function check(specFile: string, configFile: string): Promise<Check
       return runToFiles(
         tlc.java,
         [
-          `-Djava.io.tmpdir=${tmp}`,
-          `-DTLA-Library=${folder}`,
+          `-Djava.io.tmpdir=${named(tmp)}`,
+          `-DTLA-Library=${library}`,
           ...encoding,
           ...jvm,
           "-cp",
-          tlc.jar,
+          jar,
           main,
           ...args,
         ],
@@ -310,7 +342,7 @@ export async function check(specFile: string, configFile: string): Promise<Check
     const xml = await runJava(
       "sany",
       "tla2sany.xml.XMLExporter",
-      ["-o", "-I", folder, path.resolve(specFile)],
+      ["-o", "-I", library, specPath],
       ["-XX:TieredStopAtLevel=1"],
     );
     if (xml.status !== 0) {
@@ -320,7 +352,7 @@ export async function check(specFile: string, configFile: string): Promise<Check
             await runJava(
               "sany-errors",
               "tla2sany.SANY",
-              [path.resolve(specFile)],
+              [specPath],
               ["-XX:TieredStopAtLevel=1"],
             ),
           );
@@ -438,7 +470,7 @@ export async function check(specFile: string, configFile: string): Promise<Check
         ...config("ChartRun", spec.written, ["INVARIANT ChartMark", "CONSTRAINT ChartBudget"]),
         "-dump",
         "dot,actionlabels",
-        path.join(dir, "graph"),
+        named(path.join(dir, "graph")),
         "ChartRun",
       ]);
       const file = path.join(dir, "graph.dot");
