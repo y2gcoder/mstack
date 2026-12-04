@@ -317,14 +317,28 @@ if ($Mode -eq 'tla') {
     "all input files converted to CRLF; $($notes -join ', '); chart.mmd and report.md match the LF ones"
   }
 
-  Check 'path with characters outside the ANSI code page (Hangul on this Western Windows)' {
+  Check 'spec folder with characters outside the ANSI code page (Hangul on this Western Windows)' {
     $hangul = Join-Path $Work '경로 한글/spec dir'
     Copy-Case 'FirstRule' $hangul
     $out = Join-Path $hangul 'out'
     $r = Invoke-Statechart @((Join-Path $hangul 'FirstRule.tla'), '--out', $out)
     $same = (Test-Path (Join-Path $out 'chart.mmd')) -and ((Norm (Read-Text (Join-Path $out 'chart.mmd'))) -ceq (Norm (Read-Text (Join-Path $corpus 'FirstRule/chart.mmd'))))
-    if ($r.Code -eq 1 -and $same) { return "works: exit 1, chart.mmd matches" }
-    [pscustomobject]@{ Status = 'known limitation'; Evidence = "exit $($r.Code): $(Short $r.Err 500)" }
+    if ($r.Code -eq 1 -and $same) { return "exit 1, chart.mmd matches the committed one; the spec folder name reached TLC through the working directory" }
+    throw "exit $($r.Code): $(Short $r.Err 500)"
+  }
+
+  Check 'TEMP and TMP in a Hangul folder, as for a Windows profile with a non-ANSI name' {
+    $dir = Join-Path $Work '임시 한글'
+    Copy-Case 'FirstRule' $dir
+    $hangulTemp = Join-Path $dir 'temp 한글'
+    New-Item -ItemType Directory $hangulTemp | Out-Null
+    $out = Join-Path $dir 'out'
+    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', $out) @{ TEMP = $hangulTemp; TMP = $hangulTemp; TMPDIR = $null }
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err 500)"
+    Assert-Same (Join-Path $out 'chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
+    $left = @(Get-ChildItem $hangulTemp -Force)
+    Assert ($left.Count -eq 0) "left in the Hangul TEMP: $($left.Name -join ', ')"
+    "exit 1 with TEMP, TMP and the spec folder all in Hangul; chart.mmd matches; the TEMP folder is empty afterwards"
   }
 
   Check 'diagnostic: how the JVM receives a Hangul path as an argument, as the working directory, in an argfile' {
