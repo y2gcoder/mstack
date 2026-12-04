@@ -1,79 +1,78 @@
-# pstack 0.15.51 변경 검토 기록
+# pstack 0.15.51 반영 기록
 
-[mstack #45](https://github.com/y2gcoder/mstack/issues/45)에서 [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack)(`bb68f23`)과 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack)(`8bfaf67`) 사이의 원본 변경을 파일 단위로 검토했다. 번들은 `main`의 `f3fd8b8` 상태와 비교했다. 원본은 이 범위에서 커밋 10개로 파일 206개를 바꿨다. 그중 번들이 아직 따라가지 않은 85개를 흡수, 건너뜀, 보류로 나눴다.
+[mstack #45](https://github.com/y2gcoder/mstack/issues/45)에서 [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack)(`bb68f23`)과 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack)(`8bfaf67`) 사이의 원본 변경을 파일 단위로 검토했다. 원본은 이 범위에서 파일 206개를 바꿨다.
 
-번들의 기준은 계속 0.15.36이다. 기준은 번들과 원본이 공유하는 마지막 버전이고, 일부를 흡수해도 공유하는 버전은 바뀌지 않는다. 그래서 [`scripts/upstream-base.json`](../scripts/upstream-base.json)과 번들의 `.cursor-plugin/plugin.json`, `plugin.json`은 0.15.36으로 둔다.
+처음에는 [ADR-0002](adr/0002-track-pstack-selectively.md)에 따라 일부만 흡수하고 39개를 보류했다. 이후 [ADR-0003](adr/0003-follow-pstack-upstream-by-default.md)에 따라 원본의 방향을 기본으로 따르기로 했다. 지금 번들은 0.15.51 원본에 mstack 줄을 더한 것이고, 기준은 0.15.51과 `8bfaf67`이다. 아래 "남은 차이"가 그 밖의 전부다.
 
 ## 비교 재현
 
 ```sh
-mise run upstream:diff -- --from bb68f23 --to 8bfaf67
-mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/poteto-help   # 한 영역만
+mise run upstream:diff -- --to 8bfaf67                      # 새 기준과 같은 버전: 번들이 원본과 다른 파일만 나온다
+mise run upstream:diff -- --from bb68f23 --to 8bfaf67       # 이전 기준부터의 원본 변경
+mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart   # 한 영역만
 ```
 
-결과는 캐시 아래 `reports/<from>..<to>/`에 쓰인다. 원본의 실제 변경은 캐시한 원본 저장소에서 `git diff bb68f23 8bfaf67 -- pstack/<경로>`로 본다.
+결과는 캐시 아래 `reports/<from>..<to>/`에 쓰인다.
 
-| 분류 | 흡수 전 | 흡수 후 |
+새 기준과 비교하면 `mstack-edit` 25개와 `bundle-only` 3개가 나온다. `mstack-edit` 가운데 14개는 "from에 줄만 더함"이다. 나머지 11개는 아래 편차 1개와 보류한 Eval 1개, Statechart 9개다. `bundle-only` 3개는 모두 Statechart 테스트다.
+
+이전 기준(`bb68f23`)부터 비교한 분류는 다음과 같다. "선택 흡수 후"는 #52, "전환 전"은 이 전환을 시작한 브랜치의 상태다.
+
+| 분류 | 선택 흡수 전 | 선택 흡수 후 | 전환 전 | 전환 후 |
+| --- | ---: | ---: | ---: | ---: |
+| `same-as-from` | 48 | 46 | 24 | 3 |
+| `diverged-annotation` | 7 | 6 | 3 | 1 |
+| `diverged` | 25 | 26 | 29 | 18 |
+| `added-missing` | 2 | 1 | 1 | 0 |
+| `deleted-present` | 3 | 3 | 1 | 0 |
+| `same-as-to` | 100 | 103 | 125 | 160 |
+| `deleted-absent` | 21 | 21 | 23 | 24 |
+
+이 비교에서 원본에 줄만 더한 0.15.51 파일은 `diverged`로 나온다. 분류가 `from`을 기준으로 줄 추가 여부를 보기 때문이다. 전환 후 `diverged` 18개는 그런 파일 10개와 Statechart 8개다. `same-as-from` 3개는 Eval 플레이북, `poteto-agent.md`, Statechart 테스트 하나다.
+
+## 가져온 것
+
+이제 원본이 0.15.51까지 바꾼 파일은 아래 "남은 차이"를 빼고 모두 원본 그대로이거나 줄만 더한 상태다.
+
+| 묶음 | 파일 | 사용자가 보는 차이 |
 | --- | --- | --- |
-| `same-as-from` | 48 | 46 |
-| `diverged-annotation` | 7 | 6 |
-| `diverged` | 25 | 26 |
-| `added-missing` | 2 | 1 |
-| `deleted-present` | 3 | 3 |
-| `same-as-to` | 100 | 103 |
-| `deleted-absent` | 21 | 21 |
+| `poteto-mode`와 How | `poteto-mode/SKILL.md`, `how/SKILL.md`, Investigation·Bug fix·Feature·Hillclimb·Perf issue·Refactoring 플레이북, `agents/comment-sicko.md`, `no-comments/SKILL.md` | `moonpa-mode`가 읽는 `poteto-mode`가 약 1,800단어 짧아졌다. 플레이북은 `how`를 거치지 않고 코드를 직접 추적한다. `/how`는 하위 에이전트 하나로 설명한다. |
+| 원칙과 문장 스킬 | `principle-*` 14개, `unslop`, `technical-writing` | 원본의 짧은 본문을 쓴다. 원본이 평가 결과 없이 지운 규칙도 함께 빠진다. |
+| Babysit | `playbooks/babysit.md` | 여섯 항목이 된다([cursor/plugins#1249](https://github.com/cursor/plugins/pull/1249)). `background` 모드와 리뷰 봇 재리뷰 횟수, 세 번째 리뷰부터 기각 쪽으로 기우는 규칙이 없다. 어댑터가 쓰던 단계는 아래 "옮긴 단계"에 있다. |
+| Orchestrate | `playbooks/orchestrate.md`(삭제), `poteto-mode`의 라우팅 문장, `poteto-help` | Orchestrate 플레이북이 없다. 여러 날에 걸친 프로그램 규모 작업은 원본처럼 `figure-it-out`으로 간다. |
+| worker.md | `poteto-mode/worker.md`(추가) | 위임받은 에이전트가 원본의 워커 규칙을 읽는다. 킥오프 기준 밖의 검사를 더하지 않고, 사람에게 묻는 도구를 쓰지 않고, PR을 준비 상태로 연다. |
+| Shipping과 Autopilot | `shipping.md`, `autopilot-full.md`, `autopilot-stack.md` | 원본의 감시 스크립트 호출과, Babysit이 리베이스를 보고하라고 할 때 소유자가 직접 리베이스하는 문장이 들어온다. 검증은 계속 [독립 PR 검증](../plugins/mstack/skills/mstack/references/pr-verification.md)이 맡는다. |
+| 이전에 mstack 문장으로 흡수한 스킬 | `why`, `architect`, `arena`, `reflect`, `recall`, `blast-radius`, `figure-it-out`, `setup-pstack`, `poteto-help`, Multi-phase plan, Opening a PR, Session pickup | 원본 원문을 쓴다. Architect는 설계를 보여 주고 멈추는 "with checkpoint" 동작이 없다. Opening a PR는 초안 PR 예외와 "Size and stacks" 절이 없고 Pre-PR review·Opening a PR 어댑터 항목, 외부 작업 단계, 독립 검증을 줄로 붙인다. Reflect는 원본의 저장 위치 문장을 쓰고 두 런타임 어댑터가 `~/.cursor/skills/`를 각 런타임의 사용자 스킬 경로로 바꾼다. |
+| Cursor 모델 라우팅과 속도 문구 | `swarm`, `show-me-your-work`, `automate-me`, Autonomous run·Runtime forensics·Trace forensics·Worktree cleanup 플레이북, `docs/harness/claude-code.md` | 원본의 Cursor 모델 이름이 들어오지만 [모델 프로필](../plugins/mstack/skills/mstack/references/model-profiles.md)이 그보다 우선해 위임 모델은 같다. "다른 회사 모델" 검토는 두 런타임 어댑터의 새 행이 다른 모델 계열로 바꾼다. |
+| 원본 사용자 문서와 Cursor 전용 파일 | 원본 `README.md`, `docs/guide/` 9개, `automations/benny/` 4개 | mstack의 작업 흐름은 읽지 않는다. 다음 비교를 줄이려고 원본과 맞춘다. |
+| 버전 표기 | `plugin.json`, `.cursor-plugin/plugin.json` | 0.15.51이다. |
 
-`poteto-help/SKILL.md`는 일부만 가져와 `diverged-annotation`에서 `diverged`로 옮겼다. `why/SKILL.md`는 description만 가져와 `diverged`에 남는다.
+이전 검토에서 흡수한 no-prose([cursor/plugins#1422](https://github.com/cursor/plugins/pull/1422)), Statechart의 Lean 4 경로([cursor/plugins#1366](https://github.com/cursor/plugins/pull/1366)), Reframe도 원본 그대로다.
 
-## 흡수한 변경
+## 옮긴 단계
 
-| 파일 | 출처 | 사용자가 보는 차이 |
+원본이 지운 단계 가운데 mstack 코어가 기대는 것은 mstack 파일로 옮겼다.
+
+| 단계 | 이전 위치 | 지금 위치 |
 | --- | --- | --- |
-| `skills/no-prose/SKILL.md`(새 파일), `poteto-help`의 no-prose 행과 예시, 두 런타임 어댑터의 행 | [pstack #1422](https://github.com/cursor/plugins/pull/1422) | `moonpa-mode`에 no-prose를 이름으로 부르면 저장소의 에이전트용 문서를 감사한다. 코드·타입·린트로 강제할 수 있는 규칙은 검사로 옮기고 문장을 지운다. 남은 문장은 블라인드 제거 실험을 통과한 것만 남긴다. 직접 부를 때만 실행된다. 어댑터는 `.cursor/` 목록을 각 런타임의 지침 파일로 넓히고, 원본 Eval 링크와 다른 회사 모델 판정자는 [mstack Eval](../plugins/mstack/skills/mstack/references/eval.md)을 따르게 한다. |
-| `poteto-help/SKILL.md`의 Statechart 행과 Why 문장, `poteto-help/references/recipes.md`의 `/reframe` 예시 | [pstack #1366](https://github.com/cursor/plugins/pull/1366), [#1236](https://github.com/cursor/plugins/pull/1236), [#1422](https://github.com/cursor/plugins/pull/1422) | `mstack:help`가 다른 워크플로를 찾을 때 읽는 번들 도움말이 Statechart의 Lean 4 경로와 Reframe 예시를 안내한다. 한 파일이 된 Why를 하위 에이전트를 띄우는 스킬로 소개하지 않는다. |
-| `why/SKILL.md`의 description | [pstack #1236](https://github.com/cursor/plugins/pull/1236) | #29에서 본문을 바꾼 Why가 description에서 MCP를 찾아 증거 범주마다 병렬로 조회한다고 약속하지 않는다. |
-| `benchmark-checklist/SKILL.md` | [pstack #1249](https://github.com/cursor/plugins/pull/1249) | 성능 수치 보고가 #32에서 사라진 Opening a PR의 "대표 수치 하나" 규칙을 가리키지 않는다. |
+| 리뷰 봇 댓글을 로그인으로 찾아 Bugbot처럼 분류하기 | Babysit 8단계 | [프로젝트 어댑터](../plugins/mstack/skills/mstack/references/project-adapter.md#slots)의 Review bot 설명, `bugbot-triage.md`와 `poteto-mode`의 기존 mstack 줄 |
+| Babysit이 끝날 때 분류 결과를 훑어 패턴 파일에 남기기 | Babysit 9단계 | 프로젝트 어댑터의 Review bot 설명 |
+| 병합 준비를 보고하기 전에 병합 전 조건과 병합할 사람 확인 | Babysit 9단계 | 프로젝트 어댑터의 Shipping and merge 설명 |
+| 외부 작업 단계 적용 | Babysit 머리 | Babysit 머리의 mstack 줄(유지) |
+| 위임 규칙 | `references/worker.md` 전체 | 원본 규칙은 번들 `poteto-mode/worker.md`. `references/worker.md`에는 외부 작업 단계, 어댑터 경로, 재위임, PR 검증 결과 형식만 남고 번들 파일을 먼저 읽게 한다 |
 
-`poteto-help`에서 Orchestrate 설명, 건너뛴 단계의 `skip:` 표시, Architect의 "with checkpoint" 문장을 지운 원본 변경은 가져오지 않았다. 번들에 그 기능이 남아 있다.
+리뷰 봇 재리뷰 횟수는 원본이 지운 기각 규칙만 쓰던 값이라 옮기지 않았다. `background`와 `threads-only` 가운데 원본은 `threads-only`를 남겼고, `background`에 기대는 mstack 파일은 없다. 워커 킥오프의 첫 줄은 계속 `references/worker.md` 하나를 가리킨다.
 
-## 건너뛴 변경
+## 남은 차이
 
-| 묶음 | 파일 | 이유 |
+| 파일 | 종류 | 이유 |
 | --- | --- | --- |
-| ADR-0002에서 이미 정함 | `playbooks/babysit.md`, `playbooks/orchestrate.md`(원본 삭제), `poteto-mode/worker.md`(원본 추가), `playbooks/shipping.md`, `playbooks/autopilot-full.md` | 여섯 항목 Babysit, Orchestrate 삭제, 원본 worker.md, Shipping과 Autopilot의 검증 절차를 따르지 않기로 했다. Shipping의 변경은 짧은 Babysit이 더는 설명하지 않는 감시 스크립트 호출을 다시 쓴 것이고, Autopilot-full이 더한 문장은 짧은 Babysit의 "리베이스를 보고한다"에 맞춰 소유자가 직접 리베이스하고 강제 푸시하게 한다. |
-| mstack이 이미 흡수함 | `architect`, `arena`(#30), `reflect`(#27), `recall`, `blast-radius`(#29), `playbooks/multi-phase-plan.md`(#35), `playbooks/opening-a-pr.md`(#32) | 원본 변경은 mstack 형태로 반영되어 있다. 남은 차이는 Cursor 모델 이름, `~/.cursor/` 경로, mstack의 문장이다. |
-| Cursor 모델 라우팅 | `setup-pstack/SKILL.md`, `agents/poteto-agent.md`, `swarm/SKILL.md`, `show-me-your-work/SKILL.md`, `docs/harness/claude-code.md` | Opus 우선 기본값, Fable 예외, `-fast` 이름, `# defaults: 3`, 역할 정리는 mstack의 [모델 프로필](../plugins/mstack/skills/mstack/references/model-profiles.md)과 `setup-mstack`이 대신한다. `poteto-agent.md`의 `model:` 줄은 Claude Code가 그대로 읽는 에이전트 파일에 Cursor 모델 이름을 넣는다. `show-me-your-work`의 "다른 회사 모델" 검토는 한 회사의 모델만 쓰는 런타임에서 할 수 없다. 어댑터 문서는 번들 플레이북에 남은 `grok-*` 기본값의 대응 행을 지운다. |
-| 속도 문구만 바뀜 | `playbooks/autonomous-run.md`, `runtime-forensics.md`, `trace-forensics.md`, `worktree-cleanup.md`, `session-pickup.md`, `automate-me/SKILL.md`, `figure-it-out/SKILL.md` | "and fast or standard speed"를 지운 변경이다. 모델 프로필이 이미 번들의 속도 지시보다 우선하므로 mstack의 동작은 같다. |
-| 번들이 유지하는 절을 가리킴 | `playbooks/autopilot-stack.md` | 원본은 짧아진 Opening a PR에 맞춰 "Size and stacks" 참조를 지웠다. mstack의 Opening a PR에는 그 절이 있다. |
-| Cursor 전용 기능 | `automations/benny/` 아래 4개 | Benny는 Cursor Automations에서만 돈다. 두 어댑터가 사용할 수 없다고 적는다. 변경은 `how` 언급을 지운 것뿐이다. |
-| 버전 표기 | `plugin.json`, `.cursor-plugin/plugin.json` | 번들의 기준은 0.15.36으로 둔다. |
-| 원본 사용자 문서 | `README.md`, `docs/guide/` 아래 9개 | Cursor 사용자를 위한 안내서이고 mstack의 작업 흐름은 읽지 않는다. mstack의 안내는 저장소 README와 `mstack:help`가 맡는다. |
+| `agents/poteto-agent.md` | 편차(원본 줄 삭제) | 원본이 더한 `model: claude-opus-5-5-xhigh-fast` 줄을 넣지 않는다. Claude Code는 이 파일을 `mstack:poteto-agent` 정의로 읽는다. 모델 프로필이 세션 상속을 고르면 `model`을 넘기지 않는데, 그러면 Claude Code가 쓸 수 없는 슬러그 대신 다른 모델로 바꿔 실행해 부모 모델을 따르지 않는다. 2026-12-05에 haiku 부모 세션에서 같은 줄을 가진 에이전트를 띄우자 자식이 `claude-opus-5`로 실행되고 "switched to Opus 5" 경고를 남겼다. 원본 `docs/harness/claude-code.md`도 이 슬러그가 API에 닿지 않게 하라고 적는다. |
+| `poteto-mode/SKILL.md`, `how/SKILL.md`, `bugbot-triage.md`, `principle-never-block-on-the-human/SKILL.md`, Babysit, Bug fix, Feature, Multi-phase plan, Opening a PR, Pause safely, Session pickup, Shipping, Autopilot-full | 줄 추가 | 외부 작업 단계, 프로젝트 어댑터 항목, 독립 PR 검증, 모델 프로필을 가리키는 "In mstack" 줄이다. |
+| `playbooks/eval.md` | 보류 | 다른 작업이 원본 Eval 변경을 [mstack Eval](../plugins/mstack/skills/mstack/references/eval.md)에 옮기는 중이다. 번들 파일은 0.15.36 그대로다. |
+| `statechart/SKILL.md`, `scripts/` 아래 `statechart.ts`, `run.ts`, `kill.ts`, `janitor.ts`, `lean/run.ts`, 테스트 `cli.test.ts`, `messages.test.ts`, `pipeline.test.ts`, `lean-cli.test.ts`, 번들에만 있는 `kill.test.ts`, `sany-live.test.ts`, `windows.test.ts` | 보류 | 다른 작업이 Windows 실행 경로를 바꾸는 중이다. 들어간 뒤 `--from bb68f23 --to 8bfaf67 --path skills/statechart`로 다시 비교한다. |
 
-## 보류
+## 운영자가 정할 것
 
-| 묶음 | 파일 | 필요한 것 |
-| --- | --- | --- |
-| `poteto-mode` 개정 | `poteto-mode/SKILL.md` | 아래 "poteto-mode 개정 검토"를 보고 운영자가 정한다. |
-| How로 보내지 않기 | `how/SKILL.md`, `how/references/` 아래 2개(원본 삭제), Investigation·Bug fix·Feature·Hillclimb·Perf issue·Refactoring 플레이북, `agents/comment-sicko.md`, `no-comments/SKILL.md` | 원본은 플레이북이 `how`를 부르지 않고 직접 코드를 추적하게 했고, `/how`는 하위 에이전트 하나를 띄우는 짧은 스킬로 줄였다. mstack은 0.4.0에서 How를 유지하고 `how-explainer` 기본과 `how-explorer` 확장을 두기로 했다. 바꾸려면 그 결정을 다시 하고, 플레이북 6개와 두 리뷰 파일을 함께 바꾸고, 모델 프로필의 `how-*` 역할과 Bug fix 행을 고쳐야 한다. |
-| 짧아진 원칙과 문장 스킬 | `principle-*` 14개, `unslop/SKILL.md`, `technical-writing/SKILL.md` | 16개 파일이 6,487단어에서 3,398단어로 줄었다. 원본 PR은 평가 결과 없이 "더는 동작을 바꾸지 않는 규칙"을 지웠다고 하고, 인터페이스 깊이에 관한 문장이 빠진다고 스스로 적었다. 빠지는 규칙의 예는 재시작 뒤 실패에서 저장된 상태를 먼저 의심하기, 단계 이름으로 나눈 모듈 경고, 스크립트가 할 일을 위임자에게 나눠 주지 않기다. 원칙을 많이 쓰는 작업 두세 개로 mstack Eval이나 no-prose의 제거 실험을 돌려 동작이 같다는 근거가 필요하다. |
-| Eval 실험 설계 | `playbooks/eval.md` | 사전 등록, 대조군과 음성 대조 과제, 하나씩 빼는 제거 실험, 결정적 검사 우선, 순서를 바꾼 쌍 비교, 반복 시행 `k >= 2`, 배정 기준 집계가 좋다. mstack은 번들 파일이 아니라 [mstack Eval](../plugins/mstack/skills/mstack/references/eval.md)을 실행하므로 그 파일에 옮겨 써야 한다. "다른 회사 판정자"와 Cursor 모델 이름을 런타임에 맞게 정해야 한다. |
-| Statechart | `statechart/SKILL.md`, `scripts/` 아래 `janitor.ts`, `kill.ts`, `lean/run.ts`, `run.ts`, `statechart.ts`, 테스트 4개 | 다른 작업이 Windows 실행 경로를 바꾸는 중이다. 그 작업이 들어간 뒤 `--path skills/statechart`로 다시 비교한다. |
-
-## poteto-mode 개정 검토
-
-원본 0.15.51의 `poteto-mode`는 1,719단어다. 번들은 0.15.36의 3,397단어에 mstack 문장을 더해 3,524단어다. `moonpa-mode`가 모든 작업에서 이 파일을 읽으므로, 개정을 가져오면 세션마다 약 1,800단어를 덜 읽는다. 이것이 실제 이득이다.
-
-동작이 바뀌는 부분은 다음과 같다.
-
-- 위임 첫 줄에 `worker.md` 읽기를 넣는다. mstack은 [워커 킥오프](../plugins/mstack/skills/mstack/references/model-profiles.md#worker-kickoff)에서 자체 `worker.md`로 같은 일을 한다. 가져올 것이 없다.
-- `how` 트리거를 지운다. 위 How 보류에 묶인다.
-- Orchestrate를 지우고 프로그램 규모 작업을 `figure-it-out`으로 보낸다. ADR-0002에서 유지하기로 했다.
-- Playbooks 절이 플레이북 이름 목록으로 줄어든다. `moonpa-mode`는 이 절로 요청을 플레이북에 맞추는데, "check on PR X" 같은 Babysit 예시, Session pickup과 Autopilot-stack의 구분 문구, `skip: <reason>` 규칙이 사라진다.
-- Comments 절이 사라진다. 번들 Feature 플레이북이 이 절을 가리킨다.
-- Non-negotiables에서 다음이 빠진다. 증거가 요청한 변경을 배제하면 보여주고 멈추기, 질문 분류의 조사 예외와 완전 자율 위임 처리, 짧은 답 토큰을 요구하지 않기, 처리량 점검, 고장 난 스킬을 별도 PR로 고치기, "PR을 열었다고 Babysit을 시작하지 않는다", Shipping의 "green은 안전이 아니다", 봇 리뷰의 `bugbot-triage.md` 참조.
-- Subagents는 Cursor 모델 라우팅으로 바뀌어 모델 프로필이 대신한다. 다만 "poteto-agent로 플레이북 자체를 돌리지 않는다", "역할은 에이전트보다 오래 간다", "끊고 이어 붙인 재개는 지시를 잃는다"가 빠지고, 두 번째 의견은 "다른 회사 모델"이 되어 한 회사 런타임에서 할 수 없다.
-- Writing the reply는 일곱 항목이 네 문장이 된다. "간결함은 내용을 빼는 핑계가 아니다", 링크를 지어내지 않기, PR 링크 형식이 빠진다.
-
-mstack 문장 6개는 원본 구조에도 붙일 자리가 있다. Pre-PR review 2개는 `/deslop`과 `no-comments`를 합친 줄에, Verification surface는 control 줄에, Review bot은 봇 리뷰 줄에, 외부 작업 단계와 모델 프로필은 Autonomy와 Subagents에 붙는다. 그러나 봇 리뷰 줄이 `bugbot-triage.md` 참조를 잃어 Review bot 문장이 기대는 분류 절차와의 연결이 약해진다.
-
-권장은 통째로 가져오지 않는 것이다. 얻는 것은 컨텍스트 절감이고, 잃는 것은 라우팅 단서와 안전 문장이다. 다시 볼 때는 How와 짧은 원칙 보류를 먼저 정하고, mstack Eval로 대표 요청 여섯 개(조사, 버그 수정, PR 상태 확인, 스택 착륙, 장시간 작업, 이름으로 부른 스킬)를 두 런타임에서 현재본과 "원본 개정본 + mstack 문장 + Orchestrate 문장"으로 돌린다. 고른 플레이북과 승인 단계가 같을 때만 가져온다.
+- **원본 orchestrate 플러그인.** 원본은 Orchestrate를 `pstack/` 밖의 `orchestrate/` 플러그인(1.1.0)으로 옮겼다. 명시적인 `/orchestrate <goal>`로만 실행하는 스킬이고, Cursor SDK로 Cursor 클라우드 에이전트 트리(계획자, 하위 계획자, 작업자, 검증자)를 띄운다. `CURSOR_API_KEY`가 필요하고 Slack 미러링은 선택이다. `bun`으로 도는 스크립트, 프롬프트, 스키마, 테스트가 함께 있다. 두 런타임에는 Cursor 클라우드 에이전트가 없어 그대로는 돌지 않는다. 권장은 묶지 않는 것이다.
+- **은퇴한 모델 키.** 원본 `setup-pstack`은 `hardest tasks`와 `architect runners` 줄을 은퇴시켰다. mstack 모델 프로필은 두 키를 선택 항목으로 남겼다. 원본 방향을 따르려면 두 키를 은퇴시키고 `setup-mstack`과 README를 함께 고친다.

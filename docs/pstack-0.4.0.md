@@ -5,7 +5,7 @@
 | 기능 | 반영 범위와 출처 |
 | --- | --- |
 | 위임 | 두 어댑터에서 새 워커를 시작할 때 권한, 검증 기준, 설치 경로가 담긴 공통 브리프를 사용한다. 검증은 `swarm-workers`를 사용한다. 첫 설정의 `large`, `medium`, `small`은 `xhigh`까지의 강도만 추천한다. 저장한 모델·강도, 순서가 있는 패널, 세션 상속은 각 런타임에서 읽는다. Codex·Claude Code의 지원 모델을 사용하므로 Cursor 전용 속도와 모델 이름은 필요 없다. [pstack #1249](https://github.com/cursor/plugins/pull/1249) |
-| How | 탐색과 설명을 기본적으로 한 워커가 맡는다. `how-explorer`가 저장되어 있으면 복잡한 질문에 기존 탐색 단계를 사용한다. Why와 Architect의 기존 역할도 계속 지원한다. [pstack #1236](https://github.com/cursor/plugins/pull/1236), [pstack #1249](https://github.com/cursor/plugins/pull/1249) |
+| How | (지금은 맞지 않는다. How는 하위 에이전트 하나만 쓰고 `how-explorer`는 은퇴했다. [pstack 0.15.51 기록](pstack-0.15.51.md) 참고.) 탐색과 설명을 기본적으로 한 워커가 맡는다. `how-explorer`가 저장되어 있으면 복잡한 질문에 기존 탐색 단계를 사용한다. Why와 Architect의 기존 역할도 계속 지원한다. [pstack #1236](https://github.com/cursor/plugins/pull/1236), [pstack #1249](https://github.com/cursor/plugins/pull/1249) |
 | Reframe | 공개 호출과 도움말에 등록했다. 원본 설명이 가리킬 수 있는 문제를 먼저 구분하고, 출처를 열어 확인한 전문 용어와 인접 분야의 사례로 설명을 다시 쓴다. [pstack #1324](https://github.com/cursor/plugins/pull/1324), [pstack #1326](https://github.com/cursor/plugins/pull/1326) |
 | Lean 4 Statechart | 추출기, 증명 감사, Mermaid 출력, CLI 분기, Lean 샘플과 회귀 검사를 포함한다. 기존 TLA+ 렌더러와 POSIX 실행 경로를 사용한다. [pstack #1366](https://github.com/cursor/plugins/pull/1366), [pstack #1389](https://github.com/cursor/plugins/pull/1389) |
 | PR 검증 | 작성과 분리된 네이티브 워커가 실제 사용자 경로를 돌린다. 원본과 제안 버전의 커밋 ID에 증거를 연결하며, base 또는 head가 바뀌면 다시 검증한다. Shipping과 Autopilot에도 같은 판정과 저장소의 외부 작업 권한을 적용한다. [pstack #1249](https://github.com/cursor/plugins/pull/1249), [mstack #15](https://github.com/y2gcoder/mstack/issues/15) |
