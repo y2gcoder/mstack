@@ -441,6 +441,10 @@ test(
         else process.env[name] = saved[i];
       });
     }
-    assert.deepEqual(fs.readdirSync(tmp), []);
+    // On Windows the JVM keeps its hsperfdata_USER folder in TEMP, not in java.io.tmpdir.
+    assert.deepEqual(
+      fs.readdirSync(tmp).filter((name) => !name.startsWith("hsperfdata_")),
+      [],
+    );
   },
 );

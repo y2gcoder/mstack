@@ -28,10 +28,11 @@ const cache = path.join(
 );
 const install = (name: string, ...packages: string[]) => {
   const dir = path.join(cache, name);
+  const windows = process.platform === "win32";
   execFileSync(
     "npm",
-    ["install", "--prefix", dir, "--no-audit", "--no-fund", "--save-exact", ...packages],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    ["install", "--prefix", windows ? `"${dir}"` : dir, "--no-audit", "--no-fund", "--save-exact", ...packages],
+    { stdio: ["ignore", "pipe", "pipe"], shell: windows },
   );
   return createRequire(path.join(dir, "package.json"));
 };

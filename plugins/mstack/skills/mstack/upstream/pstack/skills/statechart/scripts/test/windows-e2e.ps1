@@ -43,7 +43,10 @@ function Assert($Condition, [string]$Message) {
   if (-not $Condition) { throw $Message }
 }
 
-function Read-Text([string]$Path) { [System.IO.File]::ReadAllText($Path, $utf8) }
+function Read-Text([string]$Path) {
+  $stream = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite, Delete')
+  try { [System.IO.StreamReader]::new($stream, $utf8).ReadToEnd() } finally { $stream.Dispose() }
+}
 function Norm([string]$Text) { $Text -replace "`r`n", "`n" }
 function Short([string]$Text, [int]$Max = 300) {
   $one = ($Text -replace '\s+', ' ').Trim()
@@ -270,8 +273,8 @@ if ($Mode -eq 'tla') {
     "exit 1 in $($r.Seconds) s; stdout carries '## NotOne breaks'; chart.mmd and report.md match the committed ones"
   }
 
-  $spaced = Join-Path $Work '경로 with spaces & ü/spec dir'
-  Check 'path with spaces and non-ASCII characters' {
+  $spaced = Join-Path $Work 'path with spaces & ü é/spec dir'
+  Check 'path with spaces and Latin letters outside ASCII, output folder in Hangul' {
     Copy-Case 'FirstRule' $spaced
     $out = Join-Path $spaced '결과 output'
     $r = Invoke-Statechart @((Join-Path $spaced 'FirstRule.tla'), '--out', $out)
@@ -279,14 +282,14 @@ if ($Mode -eq 'tla') {
     Assert-Same (Join-Path $out 'chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
     Assert-Same (Join-Path $out 'report.md') (Join-Path $corpus 'FirstRule/report.md') 'report.md'
     Assert ($r.Out -match [regex]::Escape('Wrote ' + $out)) "stdout does not name the output folder: $(Short $r.Out 200)"
-    "spec and --out under '$spaced': exit 1, chart.mmd and report.md match the committed ones, 'Wrote' names the non-ASCII output folder"
+    "spec and --out under '$spaced': exit 1, chart.mmd and report.md match the committed ones, 'Wrote' names the Hangul output folder"
   }
 
-  Check 'non-ASCII text in TLC output survives the encoding flags' {
+  Check 'non-ASCII text in TLC output (u with diaeresis) survives the encoding flags' {
     $text = Read-Text (Join-Path $spaced '결과 output/tlc.out')
     $line = ($text -split "`r?`n" | Where-Object { $_ -like 'Parsing file*FirstRule.tla' } | Select-Object -First 1)
     Assert ($line) 'tlc.out has no Parsing file line for the spec'
-    Assert ($line.Contains('경로 with spaces & ü')) "the non-ASCII folder name is garbled in tlc.out: $line"
+    Assert ($line.Contains('path with spaces & ü é')) "the non-ASCII folder name is garbled in tlc.out: $line"
     Assert (-not $text.Contains([string][char]0xFFFD)) 'tlc.out has U+FFFD replacement characters'
     "tlc.out: $line"
   }
@@ -314,14 +317,63 @@ if ($Mode -eq 'tla') {
     "all input files converted to CRLF; $($notes -join ', '); chart.mmd and report.md match the LF ones"
   }
 
-  Check 'SANY error location with a CRLF spec in a non-ASCII path' {
+  Check 'path with characters outside the ANSI code page (Hangul on this Western Windows)' {
+    $hangul = Join-Path $Work '경로 한글/spec dir'
+    Copy-Case 'FirstRule' $hangul
+    $out = Join-Path $hangul 'out'
+    $r = Invoke-Statechart @((Join-Path $hangul 'FirstRule.tla'), '--out', $out)
+    $same = (Test-Path (Join-Path $out 'chart.mmd')) -and ((Norm (Read-Text (Join-Path $out 'chart.mmd'))) -ceq (Norm (Read-Text (Join-Path $corpus 'FirstRule/chart.mmd'))))
+    if ($r.Code -eq 1 -and $same) { return "works: exit 1, chart.mmd matches" }
+    [pscustomobject]@{ Status = 'known limitation'; Evidence = "exit $($r.Code): $(Short $r.Err 500)" }
+  }
+
+  Check 'diagnostic: how the JVM receives a Hangul path as an argument, as the working directory, in an argfile' {
+    $echoDir = Join-Path $Work 'echo'
+    New-Item -ItemType Directory -Force $echoDir | Out-Null
+    $src = Join-Path $echoDir 'Echo.java'
+    [System.IO.File]::WriteAllText($src, @'
+public class Echo {
+  static String hex(String s) { StringBuilder b = new StringBuilder(); s.codePoints().limit(160).forEach(c -> b.append(String.format("%X ", c))); return b.toString().trim(); }
+  public static void main(String[] a) {
+    for (int i = 0; i < a.length; i++) System.out.println("arg" + i + " " + hex(a[i]) + " exists=" + new java.io.File(a[i]).exists());
+    System.out.println("user.dir " + hex(System.getProperty("user.dir")));
+    System.out.println("jnu=" + System.getProperty("sun.jnu.encoding") + " native=" + System.getProperty("native.encoding") + " stdout=" + System.getProperty("stdout.encoding"));
+  }
+}
+'@, $utf8)
+    $dir = Join-Path $Work '경로 한글'
+    function Run-Java([string[]]$JavaArgs, [string]$Cwd) {
+      $psi = [System.Diagnostics.ProcessStartInfo]::new('java')
+      foreach ($a in $JavaArgs) { $psi.ArgumentList.Add($a) }
+      $psi.WorkingDirectory = $Cwd
+      $psi.RedirectStandardOutput = $true
+      $psi.RedirectStandardError = $true
+      $psi.StandardOutputEncoding = $utf8
+      $p = [System.Diagnostics.Process]::Start($psi)
+      $o = $p.StandardOutput.ReadToEnd() + $p.StandardError.ReadToEnd()
+      $p.WaitForExit()
+      ($o -split "`r?`n" | Where-Object { $_ }) -join ' / '
+    }
+    $argfile = Join-Path $echoDir 'args.txt'
+    $esc = { param($x) '"' + ($x -replace '\\', '\\') + '"' }
+    [System.IO.File]::WriteAllText($argfile, ((@('-Dstdout.encoding=UTF-8', (& $esc $src), (& $esc $dir))) -join "`n"), $utf8)
+    $parts = @(
+      "Hangul is C548 AE00, a question mark is 3F.",
+      "ABSOLUTE ARG: $(Run-Java @('-Dstdout.encoding=UTF-8', $src, $dir) $echoDir)",
+      "CWD AND DOT: $(Run-Java @('-Dstdout.encoding=UTF-8', $src, '.') $dir)",
+      "ARGFILE: $(Run-Java @("@$argfile") $echoDir)"
+    )
+    $parts -join ' || '
+  }
+
+  Check 'SANY error location with a CRLF spec in a path with ü é' {
     $bad = Join-Path $spaced 'Bad.tla'
     [System.IO.File]::WriteAllText($bad, "---- MODULE Bad ----`r`nVARIABLE x`r`nInit == x = `r`n====`r`n", $utf8)
     [System.IO.File]::WriteAllText((Join-Path $spaced 'Bad.cfg'), "INIT Init`r`nNEXT Init`r`n", $utf8)
     $r = Invoke-Statechart @($bad, '--out', (Join-Path $spaced 'bad-out'))
     Assert ($r.Code -eq 2) "exit $($r.Code), stderr: $(Short $r.Err)"
     Assert ($r.Err -match 'line \d+, column \d+') "stderr lacks the line and column: $(Short $r.Err)"
-    Assert ($r.Err.Contains('경로 with spaces & ü')) "stderr garbles the non-ASCII path: $(Short $r.Err)"
+    Assert ($r.Err.Contains('path with spaces & ü é')) "stderr garbles the non-ASCII path: $(Short $r.Err)"
     Assert (-not (Test-Path (Join-Path $spaced 'bad-out'))) 'a failed run created the output folder'
     "exit 2; stderr: $(Short ($r.Err -split "`n" | Select-String 'line \d+, column \d+' | Select-Object -First 1))"
   }

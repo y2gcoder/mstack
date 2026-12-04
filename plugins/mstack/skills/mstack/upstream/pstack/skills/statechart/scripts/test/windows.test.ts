@@ -14,8 +14,8 @@ const read = (file: string) => fs.readFileSync(file, "utf8");
 const fixture = path.join(import.meta.dirname, "corpus", "FirstRule");
 const noTlc = !process.env.TLA2TOOLS && "set TLA2TOOLS to the pinned TLC jar";
 
-function scratch(t: TestContext) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart & 한글-"));
+function scratch(t: TestContext, label = "statechart & üé-") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), label));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const tmp = path.join(dir, "temp");
   fs.mkdirSync(tmp);
@@ -28,8 +28,8 @@ function scratch(t: TestContext) {
   };
 }
 
-test("the Node entry point checks TLA+ from a path with spaces and writes to an empty folder", { skip: noTlc }, (t) => {
-  const { dir, out, tmp, env } = scratch(t);
+function checksFromSpacedPath(t: TestContext, label?: string) {
+  const { dir, out, tmp, env } = scratch(t, label);
   fs.mkdirSync(out);
   for (const file of ["FirstRule.tla", "FirstRule.cfg"]) {
     fs.copyFileSync(path.join(fixture, file), path.join(dir, file));
@@ -44,10 +44,24 @@ test("the Node entry point checks TLA+ from a path with spaces and writes to an 
   assert.equal(read(path.join(out, "chart.mmd")), read(path.join(fixture, "chart.mmd")).replaceAll("\r\n", "\n"));
   assert.equal(read(path.join(out, "report.md")), read(path.join(fixture, "report.md")).replaceAll("\r\n", "\n"));
   assert.deepEqual(fs.readdirSync(tmp), []);
+}
+
+test("the Node entry point checks TLA+ from a path with spaces and Latin letters outside ASCII, and writes to an empty folder", { skip: noTlc }, (t) => {
+  checksFromSpacedPath(t);
 });
 
+// Java decodes its command line with the ANSI code page. A path with characters outside it, such as
+// Hangul on a Western Windows, reaches TLC as question marks.
+test(
+  "the Node entry point checks TLA+ from a path with characters outside the ANSI code page",
+  { skip: noTlc, todo: process.platform === "win32" && "Java cannot take such characters in its arguments on Windows" },
+  (t) => {
+    checksFromSpacedPath(t, "statechart & 한글-");
+  },
+);
+
 test("the Node entry point runs the Lean toolchain from a path with spaces", { skip: !process.env.LEAN_SYSROOT }, (t) => {
-  const { dir, out, tmp, env } = scratch(t);
+  const { dir, out, tmp, env } = scratch(t, "statechart & 한글-");
   delete env.STATECHART_LEAN_REPLAY;
   delete env.STATECHART_LEAN_EXTRACT_CMD;
   const lean = path.join(dir, "Clean.lean");
