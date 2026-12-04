@@ -82,7 +82,7 @@ const runChild = (file: string, args: string[], options: { cwd: string; env: Nod
     execFile(
       file,
       args,
-      { encoding: "utf8", maxBuffer: 1 << 30, ...options, windowsHide: true },
+      { encoding: "utf8", maxBuffer: 1 << 30, windowsHide: true, ...options },
       (error, stdout, stderr) =>
         resolve({
           status: error ? (typeof error.code === "number" ? error.code : null) : 0,
@@ -317,15 +317,14 @@ export async function check(
     const runJava = (name: string, main: string, args: string[], jvm: string[] = []) => {
       const tmp = path.join(dir, `tmp-${name}`);
       fs.mkdirSync(tmp);
-      const encoding = process.platform === "win32"
-        ? ["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"]
-        : [];
       return runToFiles(
         tlc.java,
         [
           `-Djava.io.tmpdir=${named(tmp)}`,
           `-DTLA-Library=${library}`,
-          ...encoding,
+          "-Dstdout.encoding=UTF-8",
+          "-Dstderr.encoding=UTF-8",
+          ...(process.platform === "win32" ? ["-Dfile.encoding=UTF-8"] : []),
           ...jvm,
           "-cp",
           jar,
@@ -356,7 +355,9 @@ export async function check(
               ["-XX:TieredStopAtLevel=1"],
             ),
           );
-      throw new Error(`SANY could not read ${specFile} (exit ${xml.status}):\n${errors ?? tail(xml)}`);
+      throw new Error(
+        `SANY could not read ${specFile} (exit ${xml.status}):\n${errors ?? tail(xml)}`,
+      );
     }
     const sany = readSany(fs.readFileSync(xml.stdout, "utf8"));
     const module = path.basename(specFile, ".tla");

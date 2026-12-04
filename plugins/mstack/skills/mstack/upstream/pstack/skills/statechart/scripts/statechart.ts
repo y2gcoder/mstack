@@ -180,11 +180,7 @@ try {
       {
         detached: true,
         stdio: ["ignore", "inherit", "inherit"],
-        env: {
-          ...process.env,
-          TMPDIR: tmp,
-          ...(process.platform === "win32" ? { TEMP: tmp, TMP: tmp } : {}),
-        },
+        env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp },
         windowsHide: true,
       },
     );
