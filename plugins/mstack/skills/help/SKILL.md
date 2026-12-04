@@ -28,4 +28,6 @@ With no arguments, show the whole table. When asked about a listed command, give
 | [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
 | [help](SKILL.md) | Find a command. |
 
+For project-specific static analysis recommendations, use `moonpa-mode` with a request to inspect the current project and recommend static analysis tools. This workflow returns advice.
+
 For another workflow, read [bundled pstack help](../mstack/upstream/pstack/skills/poteto-help/SKILL.md) and the linked source for that workflow. Show how to name it in a `moonpa-mode` request. Help produces command guidance. Run the workflow when the user invokes it.
