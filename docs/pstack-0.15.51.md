@@ -14,21 +14,21 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 
 결과는 캐시 아래 `reports/<from>..<to>/`에 쓰인다.
 
-새 기준과 비교하면 `mstack-edit` 25개와 `bundle-only` 3개가 나온다. `mstack-edit` 가운데 14개는 "from에 줄만 더함"이다. 나머지 11개는 아래 편차 1개와 보류한 Eval 1개, Statechart 9개다. `bundle-only` 3개는 모두 Statechart 테스트다.
+새 기준과 비교하면 `mstack-edit` 24개와 `bundle-only` 3개가 나온다. `mstack-edit` 가운데 14개는 "from에 줄만 더함"이다. 나머지 10개는 아래 편차 1개와 Statechart 9개다. `bundle-only` 3개는 모두 Statechart 테스트다.
 
 이전 기준(`bb68f23`)부터 비교한 분류는 다음과 같다. "선택 흡수 후"는 #52, "전환 전"은 이 전환을 시작한 브랜치의 상태다.
 
 | 분류 | 선택 흡수 전 | 선택 흡수 후 | 전환 전 | 전환 후 |
 | --- | ---: | ---: | ---: | ---: |
-| `same-as-from` | 48 | 46 | 24 | 3 |
+| `same-as-from` | 48 | 46 | 24 | 2 |
 | `diverged-annotation` | 7 | 6 | 3 | 1 |
 | `diverged` | 25 | 26 | 29 | 18 |
 | `added-missing` | 2 | 1 | 1 | 0 |
 | `deleted-present` | 3 | 3 | 1 | 0 |
-| `same-as-to` | 100 | 103 | 125 | 160 |
+| `same-as-to` | 100 | 103 | 125 | 161 |
 | `deleted-absent` | 21 | 21 | 23 | 24 |
 
-이 비교에서 원본에 줄만 더한 0.15.51 파일은 `diverged`로 나온다. 분류가 `from`을 기준으로 줄 추가 여부를 보기 때문이다. 전환 후 `diverged` 18개는 그런 파일 10개와 Statechart 8개다. `same-as-from` 3개는 Eval 플레이북, `poteto-agent.md`, Statechart 테스트 하나다.
+이 비교에서 원본에 줄만 더한 0.15.51 파일은 `diverged`로 나온다. 분류가 `from`을 기준으로 줄 추가 여부를 보기 때문이다. 전환 후 `diverged` 18개는 그런 파일 10개와 Statechart 8개다. `same-as-from` 2개는 `poteto-agent.md`와 Statechart 테스트 하나다.
 
 ## 가져온 것
 
@@ -69,7 +69,7 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 | --- | --- | --- |
 | `agents/poteto-agent.md` | 편차(원본 줄 삭제) | 원본이 더한 `model: claude-opus-5-5-xhigh-fast` 줄을 넣지 않는다. Claude Code는 이 파일을 `mstack:poteto-agent` 정의로 읽는다. 모델 프로필이 세션 상속을 고르면 `model`을 넘기지 않는데, 그러면 Claude Code가 쓸 수 없는 슬러그 대신 다른 모델로 바꿔 실행해 부모 모델을 따르지 않는다. 2026-12-05에 haiku 부모 세션에서 같은 줄을 가진 에이전트를 띄우자 자식이 `claude-opus-5`로 실행되고 "switched to Opus 5" 경고를 남겼다. 원본 `docs/harness/claude-code.md`도 이 슬러그가 API에 닿지 않게 하라고 적는다. |
 | `poteto-mode/SKILL.md`, `how/SKILL.md`, `bugbot-triage.md`, `principle-never-block-on-the-human/SKILL.md`, Babysit, Bug fix, Feature, Multi-phase plan, Opening a PR, Pause safely, Session pickup, Shipping, Autopilot-full | 줄 추가 | 외부 작업 단계, 프로젝트 어댑터 항목, 독립 PR 검증, 모델 프로필을 가리키는 "In mstack" 줄이다. |
-| `playbooks/eval.md` | 보류 | 다른 작업이 원본 Eval 변경을 [mstack Eval](../plugins/mstack/skills/mstack/references/eval.md)에 옮기는 중이다. 번들 파일은 0.15.36 그대로다. |
+| `playbooks/eval.md` | 원본과 같음 | 번들 파일은 0.15.51 그대로다. mstack은 번들 파일이 아니라 [mstack Eval](../plugins/mstack/skills/mstack/references/eval.md)을 실행하므로, 원본의 실험 설계 통제(cursor/plugins#1422)를 그 파일에 옮겨 썼다. 두 런타임 어댑터가 다른 스킬의 Eval 참조를 mstack Eval로 보낸다. |
 | `statechart/SKILL.md`, `scripts/` 아래 `statechart.ts`, `run.ts`, `kill.ts`, `janitor.ts`, `lean/run.ts`, 테스트 `cli.test.ts`, `messages.test.ts`, `pipeline.test.ts`, `lean-cli.test.ts`, 번들에만 있는 `kill.test.ts`, `sany-live.test.ts`, `windows.test.ts` | 보류 | 다른 작업이 Windows 실행 경로를 바꾸는 중이다. 들어간 뒤 `--from bb68f23 --to 8bfaf67 --path skills/statechart`로 다시 비교한다. |
 
 ## 운영자가 정할 것
