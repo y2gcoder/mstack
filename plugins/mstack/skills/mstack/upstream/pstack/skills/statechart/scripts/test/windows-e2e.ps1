@@ -1,0 +1,398 @@
+#Requires -Version 7
+# Runs the statechart launcher on native Windows the way the skill documents it
+# (node --disable-warning=ExperimentalWarning statechart.ts ...) and records each check.
+# Modes: tla (default) and lean need a pinned TLC jar (TLA2TOOLS) or Lean (LEAN_SYSROOT).
+# mise leaves both unset, so the first run installs Java and TLC through mise.
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory)][string]$Scripts,
+  [Parameter(Mandatory)][string]$Work,
+  [ValidateSet('tla', 'lean', 'mise')][string]$Mode = 'tla',
+  [string]$SummaryPath = $env:GITHUB_STEP_SUMMARY
+)
+$ErrorActionPreference = 'Stop'
+$Scripts = (Resolve-Path $Scripts).Path
+New-Item -ItemType Directory -Force $Work | Out-Null
+$Work = (Resolve-Path $Work).Path
+$entry = Join-Path $Scripts 'statechart.ts'
+$corpus = Join-Path $Scripts 'test/corpus'
+$utf8 = [System.Text.UTF8Encoding]::new($false)
+$results = [System.Collections.Generic.List[object]]::new()
+
+function Add-Result([string]$Name, [string]$Status, [string]$Evidence) {
+  $results.Add([pscustomobject]@{ Name = $Name; Status = $Status; Evidence = $Evidence })
+  Write-Host "[$Status] $Name :: $Evidence"
+}
+
+function Check([string]$Name, [scriptblock]$Body) {
+  Write-Host "::group::$Name"
+  try {
+    $evidence = & $Body
+    if ($evidence -is [pscustomobject] -and $evidence.PSObject.Properties['Status']) {
+      Add-Result $Name $evidence.Status $evidence.Evidence
+    } else {
+      Add-Result $Name 'pass' ([string]$evidence)
+    }
+  } catch {
+    Add-Result $Name 'fail' ($_.Exception.Message + ' @ line ' + $_.InvocationInfo.ScriptLineNumber)
+  }
+  Write-Host '::endgroup::'
+}
+
+function Assert($Condition, [string]$Message) {
+  if (-not $Condition) { throw $Message }
+}
+
+function Read-Text([string]$Path) { [System.IO.File]::ReadAllText($Path, $utf8) }
+function Norm([string]$Text) { $Text -replace "`r`n", "`n" }
+function Short([string]$Text, [int]$Max = 300) {
+  $one = ($Text -replace '\s+', ' ').Trim()
+  if ($one.Length -gt $Max) { $one.Substring(0, $Max) + '...' } else { $one }
+}
+
+function Wait-Until([scriptblock]$Condition, [int]$Seconds) {
+  $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+  while ([DateTime]::UtcNow -lt $deadline) {
+    if (& $Condition) { return $true }
+    Start-Sleep -Milliseconds 200
+  }
+  return [bool](& $Condition)
+}
+
+function Invoke-Statechart {
+  param([string[]]$Arguments, [hashtable]$Env = @{}, [int]$TimeoutSec = 180, [string]$Cwd = $Work)
+  $psi = [System.Diagnostics.ProcessStartInfo]::new('node')
+  foreach ($a in (@('--disable-warning=ExperimentalWarning', $entry) + $Arguments)) { $psi.ArgumentList.Add($a) }
+  $psi.WorkingDirectory = $Cwd
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.StandardOutputEncoding = $utf8
+  $psi.StandardErrorEncoding = $utf8
+  foreach ($key in $Env.Keys) {
+    if ($null -eq $Env[$key]) { [void]$psi.Environment.Remove($key) } else { $psi.Environment[$key] = [string]$Env[$key] }
+  }
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  $p = [System.Diagnostics.Process]::Start($psi)
+  $outTask = $p.StandardOutput.ReadToEndAsync()
+  $errTask = $p.StandardError.ReadToEndAsync()
+  if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+    $p.Kill($true)
+    throw "statechart did not finish in $TimeoutSec s: $(Short $errTask.Result)"
+  }
+  $p.WaitForExit()
+  [pscustomobject]@{ Code = $p.ExitCode; Out = $outTask.Result; Err = $errTask.Result; Seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1) }
+}
+
+function Copy-Case([string]$Name, [string]$Dest) {
+  New-Item -ItemType Directory -Force $Dest | Out-Null
+  foreach ($file in Get-ChildItem (Join-Path $corpus $Name) -File) {
+    if ($file.Extension -in '.tla', '.cfg', '.mjs') { Copy-Item $file.FullName $Dest }
+  }
+}
+
+function Assert-Same([string]$Actual, [string]$Expected, [string]$What) {
+  $a = Norm (Read-Text $Actual)
+  $e = Norm (Read-Text $Expected)
+  Assert ($a -ceq $e) "$What differs from the committed $(Split-Path $Expected -Leaf)"
+}
+
+# The process helpers also run on POSIX, so the script can be exercised on a developer machine.
+function Get-RunProcs([string]$Marker) {
+  if ($IsWindows) {
+    $all = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine } | ForEach-Object {
+      [pscustomobject]@{ Id = [int]$_.ProcessId; Name = ($_.Name -replace '\.exe$', ''); Command = $_.CommandLine }
+    }
+  } else {
+    $all = & ps -axww -o 'pid=,comm=,command=' | ForEach-Object {
+      if ($_ -match '^\s*(\d+)\s+(\S+)\s+(.*)$') { [pscustomobject]@{ Id = [int]$Matches[1]; Name = (Split-Path $Matches[2] -Leaf); Command = $Matches[3] } }
+    }
+  }
+  $all | Where-Object { $_.Id -ne $PID -and $_.Command.Contains($Marker) }
+}
+
+function Describe-Procs($Procs) {
+  if (-not $Procs) { return 'none' }
+  (($Procs | Group-Object Name | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
+}
+
+$ctrlSource = @'
+using System;
+using System.Runtime.InteropServices;
+public static class CtrlC {
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool FreeConsole();
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool AttachConsole(uint pid);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool GenerateConsoleCtrlEvent(uint ev, uint group);
+  public static string Send(uint pid) {
+    FreeConsole();
+    if (!AttachConsole(pid)) return "AttachConsole failed, Win32 error " + Marshal.GetLastWin32Error();
+    SetConsoleCtrlHandler(IntPtr.Zero, true);
+    bool ok = GenerateConsoleCtrlEvent(0, 0);
+    int err = Marshal.GetLastWin32Error();
+    System.Threading.Thread.Sleep(1000);
+    FreeConsole();
+    return ok ? "sent" : "GenerateConsoleCtrlEvent failed, Win32 error " + err;
+  }
+}
+'@
+$ctrlFile = Join-Path $Work 'ctrlc.cs'
+[System.IO.File]::WriteAllText($ctrlFile, $ctrlSource, $utf8)
+
+function Send-CtrlC([int]$ProcessId) {
+  if (-not $IsWindows) { & kill -INT $ProcessId; return 'sent' }
+  $command = "Add-Type -TypeDefinition (Get-Content -Raw -LiteralPath '$ctrlFile'); [CtrlC]::Send($ProcessId)"
+  $text = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
+  $text.Trim()
+}
+
+function Start-Hidden([string[]]$NodeArgs, [string]$Stdout, [string]$Stderr, [hashtable]$Env = @{}) {
+  $saved = @{}
+  foreach ($key in $Env.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $Env[$key]) }
+  try {
+    $quoted = ($NodeArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + $_ + '"' } else { $_ } }) -join ' '
+    $hidden = if ($IsWindows) { @{ WindowStyle = 'Hidden' } } else { @{} }
+    Start-Process -FilePath node -ArgumentList $quoted @hidden -PassThru -RedirectStandardOutput $Stdout -RedirectStandardError $Stderr
+  } finally {
+    foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
+  }
+}
+
+$ctrlCReachesNode = $null
+function Test-CtrlCDelivery {
+  if ($null -ne $script:ctrlCReachesNode) { return $script:ctrlCReachesNode }
+  $probe = Join-Path $Work 'probe-sigint.mjs'
+  [System.IO.File]::WriteAllText($probe, "process.on('SIGINT', () => process.exit(7));`nsetInterval(() => {}, 1000);`n", $utf8)
+  $p = Start-Hidden @($probe) (Join-Path $Work 'probe.out') (Join-Path $Work 'probe.err')
+  Start-Sleep -Seconds 2
+  $sent = Send-CtrlC $p.Id
+  $exited = $p.WaitForExit(10000)
+  $code = if ($exited) { $p.ExitCode } else { 'running' }
+  if (-not $exited) { Stop-Process -Id $p.Id -Force }
+  $script:ctrlCReachesNode = [pscustomobject]@{ Works = ($exited -and $code -eq 7); Detail = "helper: $sent; probe node exit: $code" }
+  $script:ctrlCReachesNode
+}
+
+function Test-Termination([string]$How) {
+  $base = Join-Path $Work "slow-$How"
+  $tmp = Join-Path $base 'temp'
+  $out = Join-Path $base 'out'
+  New-Item -ItemType Directory -Force $tmp | Out-Null
+  [System.IO.File]::WriteAllText((Join-Path $base 'Slow.tla'), "---- MODULE Slow ----`r`nEXTENDS Naturals`r`nVARIABLE n`r`nInit == n = 0`r`nNext == n' = n + 1`r`n====`r`n", $utf8)
+  [System.IO.File]::WriteAllText((Join-Path $base 'Slow.cfg'), "INIT Init`r`nNEXT Next`r`n", $utf8)
+  $stdout = Join-Path $base 'stdout.txt'
+  $stderr = Join-Path $base 'stderr.txt'
+  $defaultTemp = [System.IO.Path]::GetTempPath()
+  $before = @(Get-ChildItem $defaultTemp -Filter 'statechart-*' -Force -ErrorAction SilentlyContinue).Count
+
+  $node = Start-Hidden @('--disable-warning=ExperimentalWarning', $entry, (Join-Path $base 'Slow.tla'), '--out', $out) $stdout $stderr @{ TEMP = $tmp; TMP = $tmp; TMPDIR = $(if ($IsWindows) { $null } else { $tmp }) }
+  try {
+    $up = Wait-Until { -not $node.HasExited -and [bool](Get-RunProcs $base | Where-Object { $_.Name -eq 'java' -and $_.Command -like '*tlc2.TLC*' }) } 90
+    $stderrText = if (Test-Path $stderr) { Read-Text $stderr } else { '' }
+    Assert $up "TLC did not start. stderr: $(Short $stderrText)"
+    Start-Sleep -Seconds 3
+    $snapshot = @(Get-RunProcs $base)
+    $tlc = $snapshot | Where-Object { $_.Name -eq 'java' -and $_.Command -like '*tlc2.TLC*' } | Select-Object -First 1
+    Assert ($tlc.Command -like "*-Djava.io.tmpdir=$tmp*") "TLC java.io.tmpdir is not under the redirected TEMP ($tmp): $(Short $tlc.Command 200)"
+    $redirected = @(Get-ChildItem $tmp -Force).Count
+    Assert ($redirected -gt 0) 'the run did not create its scratch folder under the redirected TEMP'
+
+    $limitation = $null
+    if ($How -eq 'ctrl-c') {
+      $delivery = Test-CtrlCDelivery
+      if (-not $delivery.Works) {
+        $limitation = "a real Ctrl+C cannot be delivered on this runner ($($delivery.Detail))"
+      } else {
+        $sent = Send-CtrlC $node.Id
+        Assert ($sent -eq 'sent') "Ctrl+C was not sent: $sent"
+        Assert ($node.WaitForExit(30000)) 'statechart did not exit within 30 s of Ctrl+C'
+        $stderrText = Read-Text $stderr
+        Assert ($node.ExitCode -eq 130) "exit code after Ctrl+C was $($node.ExitCode), not 130. stderr: $(Short $stderrText)"
+        Assert ($stderrText -match 'SIGINT stopped the check') "stderr lacks the SIGINT message: $(Short $stderrText)"
+      }
+    } else {
+      Stop-Process -Id $node.Id -Force
+      Assert ($node.WaitForExit(30000)) 'the parent did not end after Stop-Process'
+    }
+    if ($limitation) { Stop-Process -Id $node.Id -Force -ErrorAction SilentlyContinue }
+
+    $gone = Wait-Until { -not (Get-RunProcs $base | Where-Object { $_.Name -in 'node', 'java' }) } 30
+    $left = @(Get-RunProcs $base | Where-Object { $_.Name -in 'node', 'java' })
+    $cleaned = Wait-Until { @(Get-ChildItem $tmp -Force).Count -eq 0 } 20
+    $stage = @(Get-ChildItem $base -Force -Filter '.out.statechart-*')
+    $after = @(Get-ChildItem $defaultTemp -Filter 'statechart-*' -Force -ErrorAction SilentlyContinue).Count
+    $facts = "snapshot before stop: $(Describe-Procs $snapshot); after: $(Describe-Procs $left); redirected temp entries: $redirected -> $(@(Get-ChildItem $tmp -Force).Count); stage folders left: $($stage.Count); out exists: $(Test-Path $out); statechart-* in the default temp: $before -> $after"
+    Assert $gone "processes of the run survived: $(Describe-Procs $left); $facts"
+    Assert $cleaned "the scratch folder under TEMP was not cleaned; $facts"
+    Assert ($stage.Count -eq 0) "the stage folder was left behind; $facts"
+    Assert (-not (Test-Path $out)) "the output folder exists after the stop; $facts"
+    Assert ($after -le $before) "statechart-* folders were created in the default temp, so TEMP was not honored; $facts"
+    if ($limitation) { return [pscustomobject]@{ Status = 'not testable'; Evidence = "$limitation. Parent was ended with Stop-Process instead; $facts" } }
+    if ($How -eq 'ctrl-c') { return "Ctrl+C reached the parent: exit 130, 'SIGINT stopped the check'. $facts" }
+    return "parent ended with Stop-Process (TerminateProcess), so only the janitor could clean. $facts"
+  } finally {
+    if (-not $node.HasExited) { Stop-Process -Id $node.Id -Force -ErrorAction SilentlyContinue }
+    foreach ($proc in Get-RunProcs $base) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+# ---- header ----
+$nodeVersion = (& node --version).Trim()
+$javaVersion = if (Get-Command java -ErrorAction SilentlyContinue) { ((& java -version 2>&1 | Select-Object -First 1) | Out-String).Trim() } else { 'java not on PATH' }
+$firstRuleTla = Join-Path $corpus 'FirstRule/FirstRule.tla'
+$crlf = ([System.IO.File]::ReadAllBytes($firstRuleTla) -contains 13)
+$header = "node $nodeVersion; $javaVersion; $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription); checked-out FirstRule.tla has CR bytes: $crlf; mode: $Mode"
+Write-Host $header
+
+if ($Mode -eq 'tla') {
+  Assert ([bool]$env:TLA2TOOLS) 'TLA2TOOLS is not set'
+
+  Check 'TLA+ spec that passes (Login with --view)' {
+    $dir = Join-Path $Work 'login'
+    Copy-Case 'Login' $dir
+    $r = Invoke-Statechart @((Join-Path $dir 'Login.tla'), '--view', (Join-Path $dir 'view.mjs'), '--out', (Join-Path $dir 'out'))
+    Assert ($r.Code -eq 0) "exit $($r.Code), stderr: $(Short $r.Err)"
+    Assert-Same (Join-Path $dir 'out/chart.mmd') (Join-Path $corpus 'Login/chart.mmd') 'chart.mmd'
+    Assert-Same (Join-Path $dir 'out/report.md') (Join-Path $corpus 'Login/report.md') 'report.md'
+    "exit 0 in $($r.Seconds) s; chart.mmd and report.md match the committed ones; files: $((Get-ChildItem (Join-Path $dir 'out') -Name) -join ', ')"
+  }
+
+  Check 'TLA+ spec that fails a rule (FirstRule)' {
+    $dir = Join-Path $Work 'firstrule'
+    Copy-Case 'FirstRule' $dir
+    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', (Join-Path $dir 'out'))
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
+    Assert ($r.Out -match '## NotOne breaks') 'stdout lacks the NotOne verdict'
+    Assert ($r.Out -match 'Wrote ') 'stdout lacks the Wrote line'
+    Assert-Same (Join-Path $dir 'out/chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
+    Assert-Same (Join-Path $dir 'out/report.md') (Join-Path $corpus 'FirstRule/report.md') 'report.md'
+    "exit 1 in $($r.Seconds) s; stdout carries '## NotOne breaks'; chart.mmd and report.md match the committed ones"
+  }
+
+  $spaced = Join-Path $Work '경로 with spaces & ü/spec dir'
+  Check 'path with spaces and non-ASCII characters' {
+    Copy-Case 'FirstRule' $spaced
+    $out = Join-Path $spaced '결과 output'
+    $r = Invoke-Statechart @((Join-Path $spaced 'FirstRule.tla'), '--out', $out)
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
+    Assert-Same (Join-Path $out 'chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
+    Assert-Same (Join-Path $out 'report.md') (Join-Path $corpus 'FirstRule/report.md') 'report.md'
+    Assert ($r.Out -match [regex]::Escape('Wrote ' + $out)) "stdout does not name the output folder: $(Short $r.Out 200)"
+    "spec and --out under '$spaced': exit 1, chart.mmd and report.md match the committed ones, 'Wrote' names the non-ASCII output folder"
+  }
+
+  Check 'non-ASCII text in TLC output survives the encoding flags' {
+    $text = Read-Text (Join-Path $spaced '결과 output/tlc.out')
+    $line = ($text -split "`r?`n" | Where-Object { $_ -like 'Parsing file*FirstRule.tla' } | Select-Object -First 1)
+    Assert ($line) 'tlc.out has no Parsing file line for the spec'
+    Assert ($line.Contains('경로 with spaces & ü')) "the non-ASCII folder name is garbled in tlc.out: $line"
+    Assert (-not $text.Contains([string][char]0xFFFD)) 'tlc.out has U+FFFD replacement characters'
+    "tlc.out: $line"
+  }
+
+  Check 'SANY error location with a CRLF spec in a non-ASCII path' {
+    $bad = Join-Path $spaced 'Bad.tla'
+    [System.IO.File]::WriteAllText($bad, "---- MODULE Bad ----`r`nVARIABLE x`r`nInit == x = `r`n====`r`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $spaced 'Bad.cfg'), "INIT Init`r`nNEXT Init`r`n", $utf8)
+    $r = Invoke-Statechart @($bad, '--out', (Join-Path $spaced 'bad-out'))
+    Assert ($r.Code -eq 2) "exit $($r.Code), stderr: $(Short $r.Err)"
+    Assert ($r.Err -match 'line \d+, column \d+') "stderr lacks the line and column: $(Short $r.Err)"
+    Assert ($r.Err.Contains('경로 with spaces & ü')) "stderr garbles the non-ASCII path: $(Short $r.Err)"
+    Assert (-not (Test-Path (Join-Path $spaced 'bad-out'))) 'a failed run created the output folder'
+    "exit 2; stderr: $(Short ($r.Err -split "`n" | Select-String 'line \d+, column \d+' | Select-Object -First 1))"
+  }
+
+  Check 'existing empty --out folder is reused, a non-empty one is refused' {
+    $dir = Join-Path $Work 'emptyout'
+    Copy-Case 'FirstRule' $dir
+    $out = Join-Path $dir 'out'
+    New-Item -ItemType Directory $out | Out-Null
+    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', $out)
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
+    $files = (Get-ChildItem $out -Name | Sort-Object) -join ', '
+    Assert ($files -eq 'chart.mmd, report.md, tlc.out') "unexpected files in the reused folder: $files"
+    Assert-Same (Join-Path $out 'chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
+    $again = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', $out)
+    Assert ($again.Code -eq 2) "second run exit $($again.Code), not 2"
+    Assert ($again.Err -match 'is not empty') "second run stderr: $(Short $again.Err)"
+    Assert (((Get-ChildItem $out -Name | Sort-Object) -join ', ') -eq $files) 'the non-empty folder changed'
+    "empty folder: exit 1 and files $files; second run on the same folder: exit 2 'is not empty', folder unchanged"
+  }
+
+  Check 'TEMP and TMP redirect leaves nothing behind after a normal run' {
+    $dir = Join-Path $Work 'redirect'
+    Copy-Case 'FirstRule' $dir
+    $redirect = Join-Path $dir 'redirected temp'
+    New-Item -ItemType Directory $redirect | Out-Null
+    $defaultTemp = [System.IO.Path]::GetTempPath()
+    $before = @(Get-ChildItem $defaultTemp -Filter 'statechart-*' -Force -ErrorAction SilentlyContinue).Count
+    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', (Join-Path $dir 'out')) @{ TEMP = $redirect; TMP = $redirect; TMPDIR = $null }
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
+    $left = @(Get-ChildItem $redirect -Force)
+    $after = @(Get-ChildItem $defaultTemp -Filter 'statechart-*' -Force -ErrorAction SilentlyContinue).Count
+    Assert ($left.Count -eq 0) "left in the redirected TEMP: $($left.Name -join ', ')"
+    Assert ($after -le $before) "statechart-* in the default temp: $before -> $after"
+    "exit 1; redirected TEMP empty afterwards; statechart-* folders in the default temp: $before -> $after"
+  }
+
+  Check 'interrupt with a real Ctrl+C stops the whole process tree' { Test-Termination 'ctrl-c' }
+  Check 'forced exit of the parent: the janitor stops the tree and cleans' { Test-Termination 'forced' }
+}
+
+if ($Mode -eq 'mise') {
+  Assert (-not $env:TLA2TOOLS) 'TLA2TOOLS must be unset for the mise first run'
+  Check 'first run installs Java and TLC through mise (no TLA2TOOLS)' {
+    $dir = Join-Path $Work 'misefirst'
+    Copy-Case 'FirstRule' $dir
+    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', (Join-Path $dir 'out')) @{ TLA2TOOLS = $null; JAVA = $null } -TimeoutSec 900
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
+    Assert-Same (Join-Path $dir 'out/chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
+    Assert-Same (Join-Path $dir 'out/report.md') (Join-Path $corpus 'FirstRule/report.md') 'report.md'
+    "exit 1 in $($r.Seconds) s; mise installed temurin-25 and the pinned tla2tools.jar; chart.mmd and report.md match the committed ones"
+  }
+  Check 'second run finds the installed tools without installing' {
+    $dir = Join-Path $Work 'misesecond'
+    Copy-Case 'FirstRule' $dir
+    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', (Join-Path $dir 'out')) @{ TLA2TOOLS = $null; JAVA = $null } -TimeoutSec 300
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
+    "exit 1 in $($r.Seconds) s"
+  }
+}
+
+if ($Mode -eq 'lean') {
+  Assert ([bool]$env:LEAN_SYSROOT) 'LEAN_SYSROOT is not set'
+  $leanDir = Join-Path $Work '리안 with spaces & ü'
+  New-Item -ItemType Directory -Force $leanDir | Out-Null
+  Check 'Lean proof that is clean (LEAN_SYSROOT, non-ASCII path)' {
+    $file = Join-Path $leanDir 'Clean.lean'
+    [System.IO.File]::WriteAllText($file, "theorem clean : True := by trivial`n", $utf8)
+    $out = Join-Path $leanDir 'clean out'
+    $r = Invoke-Statechart @($file, 'clean', '--out', $out) @{} -TimeoutSec 300
+    Assert ($r.Code -eq 0) "exit $($r.Code), stderr: $(Short $r.Err)"
+    $files = (Get-ChildItem $out -Name | Sort-Object) -join ', '
+    Assert ((Get-ChildItem $out -Name) -contains 'lemmas.mmd') "no lemmas.mmd; files: $files"
+    "exit 0 in $($r.Seconds) s; files: $files"
+  }
+  Check 'Lean proof with a sorry gives audit exit 1' {
+    $file = Join-Path $leanDir 'Gap.lean'
+    [System.IO.File]::WriteAllText($file, "theorem gap : 1 = 1 := by sorry`n", $utf8)
+    $out = Join-Path $leanDir 'gap out'
+    $r = Invoke-Statechart @($file, 'gap', '--out', $out) @{} -TimeoutSec 300
+    Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
+    Assert ((Read-Text (Join-Path $out 'report.md')) -match 'sorry') 'report.md does not mention sorry'
+    "exit 1 in $($r.Seconds) s; report.md mentions sorry"
+  }
+}
+
+# ---- summary ----
+$failed = @($results | Where-Object Status -eq 'fail')
+$lines = @("### Windows end-to-end checks ($Mode)", '', $header, '', '| Check | Result | Evidence |', '| --- | --- | --- |')
+foreach ($r in $results) {
+  $evidence = (Short $r.Evidence 700) -replace '\|', '\|'
+  $lines += "| $($r.Name) | $($r.Status) | $evidence |"
+}
+$text = ($lines -join "`n") + "`n"
+Write-Host $text
+if ($SummaryPath) { [System.IO.File]::AppendAllText($SummaryPath, "`n$text", $utf8) }
+if ($failed.Count) { Write-Host "::error::$($failed.Count) Windows check(s) failed"; exit 1 }
