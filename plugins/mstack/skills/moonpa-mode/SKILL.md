@@ -6,7 +6,7 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 # moonpa-mode
 
-mstack starts from Lauren Tan’s full [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack). The `../mstack/upstream/pstack/` directory contains the source at that commit and its [MIT license](../mstack/upstream/pstack/LICENSE).
+mstack bundles Lauren Tan’s full [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack). The `../mstack/upstream/pstack/` directory contains the source at that commit with mstack's added lines and a few recorded differences, and its [MIT license](../mstack/upstream/pstack/LICENSE).
 
 Resolve paths relative to this `SKILL.md`. In Claude Code, resolve them from the skill’s base directory and open the bundled files with the `Read` tool. Use `../mstack/upstream/pstack/` as `<pstack>`. On both automatic and explicit invocation, complete these reads before working on the project:
 
@@ -14,7 +14,7 @@ Resolve paths relative to this `SKILL.md`. In Claude Code, resolve them from the
 2. Resolve and read the [project adapter](../mstack/references/project-adapter.md).
 3. For a request to recommend static analysis tools or rules for this project, follow [Recommend project static analysis](../mstack/references/project-static-analysis.md) and stop after the recommendation.
 4. For Eval, read and follow the [mstack Eval playbook](../mstack/references/eval.md). When the user names another bundled pstack skill to run, read `<pstack>/skills/<name>/SKILL.md` and follow it within the requested scope before matching a playbook, including for a read-only request. Examples are the [shared Reflect workflow](../mstack/upstream/pstack/skills/reflect/SKILL.md), [`automate-me`](../mstack/upstream/pstack/skills/automate-me/SKILL.md), [`why`](../mstack/upstream/pstack/skills/why/SKILL.md), and [`correct`](../mstack/upstream/pstack/skills/correct/SKILL.md).
-5. For any other request, use the **Playbooks** section in `poteto-mode` to match it to a workflow. Read the full file at `<pstack>/skills/poteto-mode/playbooks/<playbook>.md`, for example [`investigation.md`](../mstack/upstream/pstack/skills/poteto-mode/playbooks/investigation.md) for a code walkthrough.
+5. For any other request, use the **Playbooks** section in `poteto-mode` to match it to a workflow. Read the full file at `<pstack>/skills/poteto-mode/playbooks/<playbook>.md`, for example [`investigation.md`](../mstack/upstream/pstack/skills/poteto-mode/playbooks/investigation.md) for a code walkthrough. That section lists playbooks by name only, so when more than one name could fit, read the opening lines of each candidate file, which say what the playbook owns and what it is distinct from, and choose from those.
 
 Apply the selected workflow through the project adapter's slots and read the original skills and references it calls for. Before delegating, read [model profiles](../mstack/references/model-profiles.md) and resolve the role for the actual workflow stage, including routed skills and panels. The profile and runtime adapter govern model selection. Keep the upstream assignments and verification, native tool restrictions, and repository instructions in force. In Orca, use the repository’s Orca workflow for worktrees.
 

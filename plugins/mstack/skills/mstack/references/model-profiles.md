@@ -14,29 +14,26 @@ If you cannot establish the path, report that the profile is unavailable. Before
 A missing file is an empty profile. Each nonblank row has three whitespace-separated fields: `role model effort`. Single-value roles take one row. A panel or pool takes one row per pair, in file order. Repeated pairs in a list are valid. For example:
 
 ```text
-how-explorer sonnet medium
-how-explainer opus high
+judgment-prose opus high
 arena-runners opus high
 arena-runners inherit-parent inherit
 arena-runners sonnet medium
 ```
 
-`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort. Read profiles as data. Ignore unrecognized keys, and report a malformed row or multiple rows for a single-value key when using that role. Treat the affected role as unset. A malformed row makes its whole list unset so a partial edit cannot silently change the panel size.
+`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer` and `how-explainer`. How now runs one subagent on `judgment-prose`, so a saved row for either changes nothing, and [setup-mstack](../../setup-mstack/SKILL.md) can clear it. Report a malformed row or multiple rows for a single-value key when using that role. Treat the affected role as unset. A malformed row makes its whole list unset so a partial edit cannot silently change the panel size.
 
 ## Roles
 
-Use the upstream stage that selected the delegate to choose the profile key. Each row maps a line in the bundled [setup-pstack](../upstream/pstack/skills/setup-pstack/SKILL.md) to one key. Names grouped on one upstream line share a setting. A single pair is reused for every delegate that the stage already calls for.
+Use the upstream stage that selected the delegate to choose the profile key. Each row maps a line of the pstack model rule to one key. The bundled [setup-pstack](../upstream/pstack/skills/setup-pstack/SKILL.md) writes every line except `hardest tasks` and `architect runners`, which it has retired and mstack keeps as optional keys. Names grouped on one upstream line share a setting. A single pair is reused for every delegate that the stage already calls for.
 
 | pstack setting | mstack key | Native delegation |
 | --- | --- | --- |
 | feature, refactoring | `feature-refactoring` | [Feature](../upstream/pstack/skills/poteto-mode/playbooks/feature.md) step 4 and [Refactoring](../upstream/pstack/skills/poteto-mode/playbooks/refactoring.md) step 5 code edits |
-| bug-fix | `bug-fix` | [Bug fix](../upstream/pstack/skills/poteto-mode/playbooks/bug-fix.md) step 3 fix implementation. Step 2 routes through How and Why. |
+| bug-fix | `bug-fix` | [Bug fix](../upstream/pstack/skills/poteto-mode/playbooks/bug-fix.md) step 3 fix implementation |
 | perf-issue | `perf-issue` | [Perf issue](../upstream/pstack/skills/poteto-mode/playbooks/perf-issue.md) step 3 implementation |
 | hillclimb | `hillclimb` | [Hillclimb](../upstream/pstack/skills/poteto-mode/playbooks/hillclimb.md) step 5 implementation per hypothesis |
-| judgment and prose | `judgment-prose` | General [Subagents](../upstream/pstack/skills/poteto-mode/SKILL.md#subagents) default for delegated judgment or prose when no workflow names a more specific role |
+| judgment and prose | `judgment-prose` | General [Subagents](../upstream/pstack/skills/poteto-mode/SKILL.md#subagents) default for delegated judgment or prose when no workflow names a more specific role, including the single subagent of [How](../upstream/pstack/skills/how/SKILL.md) |
 | hardest tasks | `hardest-tasks` | Hardest implementation delegates from the same Subagents section, including difficult code work within a code playbook |
-| how explorer | `how-explorer` | Optional existing [How](../upstream/pstack/skills/how/SKILL.md) setting for exploratory lanes on complex investigations |
-| how explainer | `how-explainer` | How's single explainer, including synthesis if exploratory lanes ran |
 | arena runners | `arena-runners` | Artifact-producing panel for [Arena](../upstream/pstack/skills/arena/SKILL.md) phases A–B |
 | arena cross-judge pool | `arena-cross-judge-pool` | Ordered selection for one judge in Arena phase C, including the Arena run inside Architect |
 | swarm workers | `swarm-workers` | [Swarm](../upstream/pstack/skills/swarm/SKILL.md) phases A–B worker default, including verification lanes such as [Multi-phase plan](../upstream/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md). A race or comparison can explicitly assign a different model to an arm. |
@@ -45,13 +42,13 @@ Use the upstream stage that selected the delegate to choose the profile key. Eac
 
 ## Resolve at delegation
 
-1. Read the current runtime's profile before delegating. Use the actual stage's role from the table. Use `swarm-workers` for independent verification, including verification in Shipping and Autopilot. A saved `hardest-tasks` row still applies where the bundled playbook names it. With that row unset, use the implementation stage's usual role. If no role matches, inherit the current session.
+1. Read the current runtime's profile before delegating. Use the actual stage's role from the table. Use `swarm-workers` for independent verification, including verification in Shipping and Autopilot. A saved `hardest-tasks` row still applies where the bundled playbook names it. With that row unset, use the implementation stage's usual role. A delegate that a code playbook starts for another step, such as tracing the affected subsystem, uses that playbook's role. If no role matches, inherit the current session.
 2. Use the role's saved pair or ordered list when set. For an unset role or an inheritance alias, use the current session. Resolve the cross-judge pool using the rules below. These settings take precedence over bundled Cursor slugs, budget and speed instructions. Treat each saved effort as the user's exact choice. The xhigh limit applies when generating recommendations.
 3. If a native call rejects a pair, or the runtime cannot apply one of its fields, report the restriction. For a role or panel slot, retry with session inheritance. For a judge, continue with the next eligible entry in the pool. Where runtime policy prevents delegation, continue supported local work and report the missing independent check.
 
 ## Worker kickoff
 
-1. Start each delegate's brief with `Read <absolute path to the installed worker.md> before anything else.` Use [worker.md](worker.md) for mstack delegates, including fallback agents, routed skill reviewers, and PR verifiers. Give the child its role, scope, permitted actions, success criteria, and the installed paths it should read.
+1. Start each delegate's brief with `Read <absolute path to the installed worker.md> before anything else.` Name mstack's [worker.md](worker.md) for mstack delegates, including fallback agents, routed skill reviewers, and PR verifiers. It sends the delegate on to the bundled [poteto-mode worker.md](../upstream/pstack/skills/poteto-mode/worker.md), so the first line never names the bundled file. Give the child its role, scope, permitted actions, success criteria, and the installed paths it should read.
 2. Start a fresh delegate for each task, fix round, and retry. Pass the original brief, later directions and the previous result when relevant. Resume an existing worker only when its checkout, uncommitted changes, or live process needs to be retained, or when the active panel calls for a revision in the same seat.
 3. Associate the delegate ID with its mstack role and requested pair at launch. Read the runtime's metadata for the actual model and effort when available. Record any fallback or inheritance. Report fields that the runtime did not expose as unverified.
 

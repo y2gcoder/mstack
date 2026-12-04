@@ -1,6 +1,6 @@
 # ADR-0002: pstack 원본을 추적하고 선택해서 흡수한다
 
-상태: 채택
+상태: superseded by [ADR-0003](0003-follow-pstack-upstream-by-default.md)
 
 ## 맥락
 

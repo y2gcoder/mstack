@@ -6,10 +6,6 @@ disable-model-invocation: true
 
 # Architect
 
-Trace the systems the change touches. Start from a caller example and identify the state, who owns it, and the guarantees callers need.
+Before writing code, trace every system the change touches, then sketch two different shapes for it (types, signatures, module boundaries) and pick the one where each piece of state has one owner, each task has one way to do it, and callers need to know least. Redesign instead of patching if workarounds repeat.
 
-Sketch two distinct structures before writing code. Show their types, signatures, and module boundaries. Compare the sketches by state ownership, the number of ways to perform each task, and what callers must know. Pick a shape and give the reason.
-
-For a large or contested design, run [Arena](../arena/SKILL.md) with the same grounding and sketch criteria. Use the `architect-runners` panel from [mstack model profiles](../../../../references/model-profiles.md). Require two distinct structures before choosing.
-
-Show the design and stop when the request is design-only or asks for a checkpoint. When implementation is in scope, use the selected sketch and check it against the caller example. Revisit the design when the same workaround recurs.
+For a large or contested design, run the **arena** skill instead of sketching alone.
