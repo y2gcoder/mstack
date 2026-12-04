@@ -2,7 +2,7 @@
 
 Use the [upstream Claude Code mappings](../upstream/pstack/docs/harness/claude-code.md) for `Agent` terminology and Claude Code paths. When a playbook calls a skill, read its file under `<pstack>/skills/` so the workflow follows the mstack version. For a delegation, use the bundled `mstack:poteto-agent` or `mstack:comment-sicko` when the playbook calls those roles. Give the child the absolute paths to this copy of the role prompt and `poteto-mode/SKILL.md`. If the bundled role is unavailable, use an appropriate built-in role with the same brief and role prompt.
 
-Use Claude Code’s own CLI, skill-authoring, and browser tools where the playbook names a tool from the source platform. Follow the personal repository’s actual verification surface and use its configured Orca workflow when applicable. Continue supported steps when an integration has no counterpart and report which check or operation could not be completed. Apply the [external action stages](external-actions.md) to pushes, PR operations, MCP writes, and every other external write.
+Use Claude Code’s own CLI, skill-authoring, and browser tools where the playbook names a tool from the source platform. Follow the personal repository’s actual verification surface and use its configured Orca workflow when applicable. Continue supported steps when an integration has no counterpart and report which check or operation could not be completed. Apply the [external action stages](external-actions.md) to pushes, PR operations, MCP writes, and every other external write. When the [project adapter](project-adapter.md) fills a slot for this work, such as Verification surface for CLI and browser checks or Opening a PR for PR operations, the slot applies.
 
 ## Delegation settings
 

@@ -16,6 +16,8 @@ Read `<pstack>/skills/<name>/SKILL.md` when the playbook calls another skill. Fo
 | PR operations | Use local git, `gh`, or the available GitHub tools. Apply the [external action stages](external-actions.md) to each push, PR write, and merge. |
 | Cursor-only Automations, Bugbot, cloud agents, or external model panels | Use an equivalent when the session provides one. If a step depends on an unavailable capability, record which step was skipped and what that leaves unverified. |
 
+When the [project adapter](project-adapter.md) fills a slot that covers one of these rows, such as Verification surface for `control-cli` and `control-ui` or Opening a PR for PR operations, the slot applies.
+
 ## Native roles
 
 Use `mstack-delegate` for `poteto-agent` and `mstack-comment-review` for `comment-sicko`. Pass the absolute path of the original agent prompt from `<pstack>/agents/` and the absolute path of `poteto-mode/SKILL.md` in each delegate brief. If the named role is unavailable, use its original prompt with the built-in `worker` or `explorer` as appropriate. The parent owns the playbook and final verification.

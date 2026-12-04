@@ -29,7 +29,7 @@ The operator's instructions and the repository's instructions, such as `AGENTS.m
 - Loosening a write visible to others names its targets, for example "update the ticket linked to the task."
 - A hard-to-reverse action is loosened only by a statement that names that action explicitly, for example "merge your own PRs once CI and the independent verdict pass." A general grant of autonomy does not loosen it.
 
-A project adapter, where one exists, can also place actions within these limits.
+A [project adapter](project-adapter.md#slots) places actions only in its Approval stages slot, within these same limits.
 
 ## Enforcement
 
