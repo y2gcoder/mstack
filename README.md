@@ -70,6 +70,29 @@ claude plugin validate .
 
 [저장소의 verify-mstack](.agents/skills/verify-mstack/SKILL.md)에서 두 Git 리비전의 `sharpen`과 `reflect`를 실제 Codex와 Claude Code 세션으로 비교하고 로컬 실행 기록을 확인할 수 있다.
 
+### pstack 원본의 변경 확인
+
+원본이 새 버전으로 올라갔을 때, 무엇이 바뀌었고 번들이 어디까지 따라갔는지 파일 단위로 본다.
+
+```sh
+mise run upstream:diff                                      # 기준 커밋과 원본 기본 브랜치 끝을 비교
+mise run upstream:diff -- --to eb55343 --path skills/how    # 대상 버전과 경로를 지정
+mise run upstream:test                                      # 스크립트 테스트(네트워크 없음)
+```
+
+`--from`의 기본값은 번들의 기준 커밋이고, `--to`의 기본값은 원본의 기본 브랜치 끝이다. 둘 다 전체·짧은 커밋 ID, 브랜치, 태그를 받는다. `--path`는 `pstack/` 기준 경로 접두사나 글롭이고 여러 번 줄 수 있다. `--offline`은 캐시만 쓴다.
+
+원본은 `${XDG_CACHE_HOME:-~/.cache}/mstack/upstream-diff`에 부분 복제로 두어 저장소에 들어가지 않는다. 같은 버전을 다시 비교하면 캐시를 쓰고 결과도 같다. 결과는 같은 캐시 아래 `reports/<from>..<to>/`에 `upstream-diff.md`(분류와 영역별 요약), `.tsv`, `.json`으로 쓰고 `--out`으로 위치를 바꾼다. 원본이 바꾼 파일은 이렇게 나뉜다.
+
+- `same-as-from`: 번들이 기준 버전 그대로다. 흡수 후보다.
+- `same-as-to`: 번들이 이미 새 버전이다.
+- `diverged-annotation`: 번들이 기준 버전에 줄만 더했다. 원본 변경은 흡수하지 않은 것이다.
+- `diverged`: 번들이 두 버전과 모두 다르다.
+- `added-missing`, `deleted-present`, `deleted-absent`, `modified-removed`: 원본이 추가·삭제·수정했는데 번들에 없거나 남아 있는 경우다.
+- `mstack-edit`, `mstack-removed`, `bundle-only`: 원본은 안 바꿨는데 번들만 다른 파일이다.
+
+번들의 기준 커밋은 [`scripts/upstream-base.json`](scripts/upstream-base.json)에만 적고 스크립트가 읽는다. 아래 "출처와 라이선스"와 `moonpa-mode`의 기준 커밋 문장이 이 파일과 다르면 `mise run upstream:test`가 실패한다. 기준을 올릴 때는 세 곳을 함께 고친다.
+
 ## 출처와 라이선스
 
 mstack의 기준 버전은 [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack)이다. 플러그인은 원본 저작권 고지(`Copyright (c) 2026 Lauren Tan`)와 사용 허가 고지가 담긴 [pstack의 MIT 라이선스 전문](plugins/mstack/skills/mstack/upstream/pstack/LICENSE)을 포함한다.
