@@ -11,12 +11,16 @@ Read `<pstack>/skills/<name>/SKILL.md` when the playbook calls another skill. Fo
 | AskQuestion | Use the session’s question tool or ask in chat when an answer is needed. |
 | Grep, Glob, Read, Bash | Use the session’s file and shell tools. |
 | `control-cli`, `control-ui` | Run the affected command or drive the real UI with the session’s browser tools and the repository’s verification workflow. |
-| `create-skill`, `.cursor/skills/` | Use Codex’s `skill-creator` and the repository’s `.agents/skills/` convention. |
+| `create-skill`, `.cursor/skills/` | Use Codex’s built-in `skill-creator` when the session lists it, or write the `SKILL.md` directly. Follow the repository’s `.agents/skills/` convention. |
+| `deslop`, `/deslop` | mstack maps no Codex skill to it. Before commit, review the diff and remove unnecessary comments, dead code, and unrelated edits. |
 | `/loop` | Continue the requested iterations with the session’s available tools until the playbook’s stopping condition. Use a persistent automation only when the user requests one. |
+| Cursor cloud agent, `environment: "cloud"`, `cloud_base_branch`, a new cloud VM | Give each native subagent its own worktree on the named branch or commit, through the repository's Orca workflow when it has one, and pass the path in the brief. Write state that a playbook keeps in an agent's or project's store to the checkpoint location in [working in long sessions](long-sessions.md#leave-a-checkpoint). |
+| A cloud-agent URL in Session pickup | Codex cannot open it. Ask for the pushed branch or the transcript. |
+| Benny, `make-bot-ui` | Not available. Both run on Cursor Automations, Benny as Slack-triggered routines and `make-bot-ui` as a webhook routine created with `update_state`, and mstack has no counterpart. |
 | PR operations | Use local git, `gh`, or the available GitHub tools. Apply the [external action stages](external-actions.md) to each push, PR write, and merge. |
-| Cursor-only Automations, Bugbot, cloud agents, or external model panels | Use an equivalent when the session provides one. If a step depends on an unavailable capability, record which step was skipped and what that leaves unverified. |
+| Other Cursor Automations, Bugbot, or external model panels | Use an equivalent when the session provides one. If a step depends on an unavailable capability, record which step was skipped and what that leaves unverified. |
 
-When the [project adapter](project-adapter.md) fills a slot that covers one of these rows, such as Verification surface for `control-cli` and `control-ui` or Opening a PR for PR operations, the slot applies.
+When the [project adapter](project-adapter.md) fills a slot that covers one of these rows, such as Verification surface for `control-cli` and `control-ui`, Pre-PR review for `deslop`, or Opening a PR for PR operations, the slot applies.
 
 ## Native roles
 

@@ -33,4 +33,4 @@ To connect a project's own tools and procedures, point the user to `setup-projec
 
 For project-specific static analysis recommendations, use `moonpa-mode` with a request to inspect the current project and recommend static analysis tools. This workflow returns advice.
 
-For another workflow, read [bundled pstack help](../mstack/upstream/pstack/skills/poteto-help/SKILL.md) and the linked source for that workflow. Show how to name it in a `moonpa-mode` request. Help produces command guidance. Run the workflow when the user invokes it.
+For another workflow, read [bundled pstack help](../mstack/upstream/pstack/skills/poteto-help/SKILL.md) and the linked source for that workflow. That help is written for Cursor, so map the commands and services it names with the runtime adapter for [Codex](../mstack/references/codex.md) or [Claude Code](../mstack/references/claude-code.md), which also lists what is unavailable. Show how to name it in a `moonpa-mode` request. Help produces command guidance. Run the workflow when the user invokes it.

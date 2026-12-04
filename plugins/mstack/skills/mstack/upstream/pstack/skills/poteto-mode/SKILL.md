@@ -26,7 +26,7 @@ Remaining triggers:
 - Nontrivial multi-step → write the throughput checkpoint (Feature step 3).
 - Any prose surface, your reply to the user included → the **unslop** skill. Write the reply per **Writing the reply**. Agent-facing prose also follows the **create-skill** skill (Cursor's built-in for authoring SKILL.md files).
 - Docs, RFCs, readmes, PR descriptions, or commit messages → the **technical-writing** skill (`/technical-writing`).
-- Before commit → the `deslop` skill from the `cursor-team-kit` plugin (`/deslop`). In mstack, a filled Pre-PR review slot in the [project adapter](../../../../references/project-adapter.md#slots) replaces it.
+- Before commit → the `deslop` skill from the `cursor-team-kit` plugin (`/deslop`). In mstack, a filled Pre-PR review slot in the [project adapter](../../../../references/project-adapter.md#slots) replaces it. With the slot empty, follow the runtime adapter's `deslop` row.
 - Before review → the **no-comments** skill (`/no-comments`). In mstack, a filled Pre-PR review slot replaces it too.
 - Shipping UI / IDE / CLI → the matching control skill. `cursor-team-kit` publishes `control-cli` (CLIs and TUIs) and `control-ui` (browser / Electron / web UIs). For bug fixes, reproduce first on the same surface yourself. Hand to the user only under the narrow Bug fix step 1 exception. In mstack, a filled Verification surface slot in the project adapter names what stands in for these skills and how to run the real user path.
 - Running a benchmark, measuring perf yourself, or reporting a speedup or regression you measured → the **benchmark-checklist** skill before you report or act on the number.

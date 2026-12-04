@@ -2,7 +2,19 @@
 
 Use the [upstream Claude Code mappings](../upstream/pstack/docs/harness/claude-code.md) for `Agent` terminology and Claude Code paths. When a playbook calls a skill, read its file under `<pstack>/skills/` so the workflow follows the mstack version. For a delegation, use the bundled `mstack:poteto-agent` or `mstack:comment-sicko` when the playbook calls those roles. Give the child the absolute paths to this copy of the role prompt and `poteto-mode/SKILL.md`. If the bundled role is unavailable, use an appropriate built-in role with the same brief and role prompt.
 
-Use Claude Code’s own CLI, skill-authoring, and browser tools where the playbook names a tool from the source platform. Follow the repository’s actual verification surface and use its configured Orca workflow when applicable. Continue supported steps when an integration has no counterpart and report which check or operation could not be completed. Apply the [external action stages](external-actions.md) to pushes, PR operations, MCP writes, and every other external write. When the [project adapter](project-adapter.md) fills a slot for this work, such as Verification surface for CLI and browser checks or Opening a PR for PR operations, the slot applies.
+Where a playbook names a tool from the source platform, use the row below. A bundled skill or plugin skill counts only when the session lists it.
+
+| pstack term | Claude Code behavior |
+| --- | --- |
+| `control-cli`, `control-ui` | Use the project's verification skill, or the bundled `/verify` and `/run` skills. Otherwise run the affected command with `Bash` and drive the UI with the session's browser tools. |
+| `create-skill`, `.cursor/skills/` | Use `skill-creator` from the `skill-creator` plugin. Otherwise write the `SKILL.md` as [Claude Code skills](https://code.claude.com/docs/en/skills.md) describes, in the repository's skill directory. |
+| `deslop`, `/deslop` | Run the bundled `/simplify`. Then, or without it, review the diff before commit and remove unnecessary comments, dead code, and unrelated edits. |
+| `/loop` | Use the bundled `/loop` skill, which repeats only while the session stays open. Otherwise continue the iterations in this session until the playbook's stopping condition. |
+| Cursor cloud agent, `environment: "cloud"`, a new cloud VM | Spawn an `Agent` with `isolation: "worktree"` and name the branch or commit, or use the repository's Orca workflow. Write state that a playbook keeps in an agent's or project's store to the checkpoint location in [working in long sessions](long-sessions.md#leave-a-checkpoint). |
+| A cloud-agent URL in Session pickup | Claude Code cannot open it. Ask for the pushed branch or the transcript. |
+| Benny, `make-bot-ui` | Not available. Both run on Cursor Automations, Benny as Slack-triggered routines and `make-bot-ui` as a webhook routine created with `update_state`, and mstack has no counterpart. |
+
+Follow the repository’s actual verification surface and use its configured Orca workflow when applicable. Continue supported steps when an integration has no counterpart and report which check or operation could not be completed. Apply the [external action stages](external-actions.md) to pushes, PR operations, MCP writes, and every other external write. When the [project adapter](project-adapter.md) fills a slot for this work, such as Verification surface for CLI and browser checks, Pre-PR review for `deslop`, or Opening a PR for PR operations, the slot applies.
 
 ## Delegation settings
 
