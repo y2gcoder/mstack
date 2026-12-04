@@ -22,11 +22,14 @@ The remaining triggers live only here:
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
-- Before commit → `/deslop` from the `cursor-team-kit` plugin. Before review → **no-comments**. In mstack, a filled Pre-PR review slot in the [project adapter](../../../../references/project-adapter.md#slots) replaces both. With the slot empty, follow the runtime adapter's `deslop` row.
-- Shipping UI / IDE / CLI → `control-ui` or `control-cli` from `cursor-team-kit`. In mstack, a filled Verification surface slot in the project adapter names what stands in for these skills and how to run the real user path.
+- Before commit → `/deslop` from the `cursor-team-kit` plugin. Before review → **no-comments**.
+  In mstack, a filled Pre-PR review slot in the [project adapter](../../../../references/project-adapter.md#slots) replaces both. With the slot empty, follow the runtime adapter's `deslop` row.
+- Shipping UI / IDE / CLI → `control-ui` or `control-cli` from `cursor-team-kit`.
+  In mstack, a filled Verification surface slot in the project adapter names what stands in for these skills and how to run the real user path.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
-- Bot review comments → judge each on its merits. In mstack, triage them per `references/bugbot-triage.md`, which also covers the review automation the project adapter's Review bot slot names, identified by its author login.
+- Bot review comments → judge each on its merits.
+  In mstack, triage them per `references/bugbot-triage.md`, which also covers the review automation the project adapter's Review bot slot names, identified by its author login.
 - Long or unattended work → **show-me-your-work**.
 
 ## Principles
@@ -100,7 +103,8 @@ When running through mstack, use its [model profiles and worker kickoff](../../.
 
 **Match the model to the job.** Start from the role's line or default, keep its family, and set the level the job needs. The `/setup-pstack` budget sets each role's starting level. Panel seats keep their listed level. Raise any other role one step, up to xhigh, for the hardest or subtlest work, lower it one step for judgment, and two or more steps for routine work. No role runs above xhigh. Opus 5.5 always runs its `-fast` slug. Verification always runs on the `swarm workers` model, `claude-opus-5-5-high-fast` by default. A Gemini seat runs at `gemini-4-neon-xhigh` unless its line names another level. If the Task tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`. Say so.
 
-You own every subagent's work. Review the diff and write your own summary. A second opinion is the same prompt on another vendor's model. In mstack, a runtime that offers one vendor uses another model family, checked as the model profiles' panel rules describe.
+You own every subagent's work. Review the diff and write your own summary. A second opinion is the same prompt on another vendor's model.
+In mstack, a runtime that offers one vendor uses another model family, checked as the model profiles' panel rules describe.
 
 **Fresh subagents by default.** Give a fix round, a follow-up, a retry, or the next queue item to a fresh subagent with the original brief, every later directive, and the prior agent's report and branch. Resume an existing subagent only when the work needs state that lives in it and is costly to move: its checkout, its uncommitted changes, or a process it still runs.
 
