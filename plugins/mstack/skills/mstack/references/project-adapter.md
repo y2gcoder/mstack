@@ -1,6 +1,6 @@
 # Project adapter
 
-A project adapter is one markdown file per project, written by the operator. Its slots name the project's own skills, commands, and procedures. Read and follow what a slot names at the step it covers. Company procedures live only in the adapter, never in the mstack repository.
+A project adapter is one markdown file per project, written by the operator. Its slots name the project's own skills, commands, and procedures. Read and follow what a slot names at the step it covers. Company procedures live only in the adapter, never in the mstack repository. To create, inspect, or validate an adapter, run the [setup-project](../../setup-project/SKILL.md) skill.
 
 ## Lookup
 
