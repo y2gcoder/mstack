@@ -452,7 +452,7 @@ test(
   },
 );
 
-for (const relativePaths of [false, true])
+for (const relativePaths of [undefined, true])
   test(
     `check() in a folder whose name is not ASCII gives the committed chart and report${relativePaths ? " when it hands Java names relative to its working directory" : ""}`,
     { skip },

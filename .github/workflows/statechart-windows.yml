@@ -30,7 +30,16 @@ env:
 
 jobs:
   tla:
-    name: TLA+ 테스트 모음과 PowerShell 실행
+    name: TLA+ 테스트 모음과 PowerShell 실행 (Java ${{ matrix.java }})
+    strategy:
+      fail-fast: false
+      matrix:
+        java:
+          # 기본은 mise가 쓰는 temurin-25다. 17은 스킬이 허용하는 11 이상 중 -Dstdout.encoding(JDK 19부터)이 없는 쪽을 본다.
+          # Temurin 25.0.5+8, 2026-10-22 게시. 확인: https://api.adoptium.net/v3/assets/feature_releases/25/ga, 2026-12-05
+          # Temurin 17.0.21+9, 2026-10-22 게시. 확인: https://api.adoptium.net/v3/assets/feature_releases/17/ga, 2026-12-05
+          - 25.0.5+8
+          - 17.0.21+9
     # windows-latest가 가리키는 이미지다(windows-2025 = windows-2025-vs2026).
     # 확인: https://github.com/actions/runner-images/blob/main/README.md, 2026-12-05
     runs-on: windows-2025
@@ -56,13 +65,11 @@ jobs:
           node-version: 24.22.3
           package-manager-cache: false
 
-      # 스킬이 허용하는 Java는 11 이상이고, mise 기본값은 temurin-25다.
-      # Temurin 25.0.5+8, 2026-10-22 게시. 확인: https://api.adoptium.net/v3/assets/feature_releases/25/ga, 2026-12-05
       # v6.3.0, 2026-11-14 게시. 확인: https://github.com/actions/setup-java/releases/tag/v6.3.0, 2026-12-05
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 25.0.5+8
+          java-version: ${{ matrix.java }}
 
       # TLC는 스킬이 run.ts에 고정한 URL, 버전, sha256을 그대로 쓴다.
       # tla2tools.jar v1.7.4, 2024-08-05 게시. 확인: https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4, 2026-12-05

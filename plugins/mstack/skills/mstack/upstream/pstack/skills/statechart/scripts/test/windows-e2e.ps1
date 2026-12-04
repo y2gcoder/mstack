@@ -274,7 +274,7 @@ if ($Mode -eq 'tla') {
   }
 
   $spaced = Join-Path $Work 'path with spaces & ü é/spec dir'
-  Check 'path with spaces and Latin letters outside ASCII, output folder in Hangul' {
+  Check 'spec path with spaces and Latin letters outside ASCII (ü é), output folder in Hangul' {
     Copy-Case 'FirstRule' $spaced
     $out = Join-Path $spaced '결과 output'
     $r = Invoke-Statechart @((Join-Path $spaced 'FirstRule.tla'), '--out', $out)
@@ -283,15 +283,6 @@ if ($Mode -eq 'tla') {
     Assert-Same (Join-Path $out 'report.md') (Join-Path $corpus 'FirstRule/report.md') 'report.md'
     Assert ($r.Out -match [regex]::Escape('Wrote ' + $out)) "stdout does not name the output folder: $(Short $r.Out 200)"
     "spec and --out under '$spaced': exit 1, chart.mmd and report.md match the committed ones, 'Wrote' names the Hangul output folder"
-  }
-
-  Check 'non-ASCII text in TLC output (u with diaeresis) survives the encoding flags' {
-    $text = Read-Text (Join-Path $spaced '결과 output/tlc.out')
-    $line = ($text -split "`r?`n" | Where-Object { $_ -like 'Parsing file*FirstRule.tla' } | Select-Object -First 1)
-    Assert ($line) 'tlc.out has no Parsing file line for the spec'
-    Assert ($line.Contains('path with spaces & ü é')) "the non-ASCII folder name is garbled in tlc.out: $line"
-    Assert (-not $text.Contains([string][char]0xFFFD)) 'tlc.out has U+FFFD replacement characters'
-    "tlc.out: $line"
   }
 
   Check 'CRLF spec, config and view as git on Windows checks them out' {
@@ -327,18 +318,23 @@ if ($Mode -eq 'tla') {
     throw "exit $($r.Code): $(Short $r.Err 500)"
   }
 
-  Check 'TEMP and TMP in a Hangul folder, as for a Windows profile with a non-ANSI name' {
+  Check 'TEMP and TMP in a Hangul folder (profile with a non-ANSI name), and Hangul in TLC output through the encoding flags' {
     $dir = Join-Path $Work '임시 한글'
     Copy-Case 'FirstRule' $dir
     $hangulTemp = Join-Path $dir 'temp 한글'
     New-Item -ItemType Directory $hangulTemp | Out-Null
     $out = Join-Path $dir 'out'
-    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', $out) @{ TEMP = $hangulTemp; TMP = $hangulTemp; TMPDIR = $null }
+    $r = Invoke-Statechart @((Join-Path $dir 'FirstRule.tla'), '--out', $out) @{ TEMP = $hangulTemp; TMP = $hangulTemp; TMPDIR = $(if ($IsWindows) { $null } else { $hangulTemp }) }
     Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err 500)"
     Assert-Same (Join-Path $out 'chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
     $left = @(Get-ChildItem $hangulTemp -Force)
     Assert ($left.Count -eq 0) "left in the Hangul TEMP: $($left.Name -join ', ')"
-    "exit 1 with TEMP, TMP and the spec folder all in Hangul; chart.mmd matches; the TEMP folder is empty afterwards"
+    $text = Read-Text (Join-Path $out 'tlc.out')
+    $line = ($text -split "`r?`n" | Where-Object { $_ -like 'Parsing file*FirstRule.tla' } | Select-Object -First 1)
+    Assert ($line) 'tlc.out has no Parsing file line for the spec'
+    Assert (-not $IsWindows -or $line.Contains('temp 한글')) "the Hangul TEMP folder name is garbled in tlc.out (the JVM stdout encoding): $line"
+    Assert (-not $text.Contains([string][char]0xFFFD)) 'tlc.out has U+FFFD replacement characters'
+    "exit 1 with TEMP, TMP and the spec folder all in Hangul; chart.mmd matches; the TEMP folder is empty afterwards; TLC's own output names the Hangul folder intact: $line"
   }
 
   Check 'diagnostic: how the JVM receives a Hangul path as an argument, as the working directory, in an argfile' {
