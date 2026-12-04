@@ -30,7 +30,7 @@ Each slot is a `##` heading with one of the names below and free-form markdown u
 - **Plan unit.** Whether a multi-phase plan's unit is a PR or a commit inside one PR. It informs the Multi-phase plan's PR list and its verification per unit. Default: one PR per unit.
 - **Worker prohibitions.** Actions and paths delegates must not touch in this project. Copy them into every delegate brief. Default: only the brief's scope and the repository's instructions.
 - **Checkpoint location.** Where long-session checkpoints and handoffs are written in this project. It applies to [working in long sessions](long-sessions.md), Pause safely, and Session pickup. Default: the locations those workflows name.
-- **Verification baseline.** Whether [independent PR verification](pr-verification.md) runs the baseline every time or only on a head failure or a bug reproduction. Default: run both the baseline and the head.
+- **Verification baseline.** Whether [independent PR verification](pr-verification.md) runs the baseline every time or head-only, where the baseline runs only on a head failure or to show a bug fix's reproduction. Default: run both the baseline and the head.
 
 ## Example
 
