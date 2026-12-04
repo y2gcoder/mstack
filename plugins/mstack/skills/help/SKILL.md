@@ -16,6 +16,7 @@ With no arguments, show the whole table. When asked about a listed command, give
 | --- | --- |
 | [moonpa-mode](../moonpa-mode/SKILL.md) | Pick and run the engineering playbook for a task. |
 | [setup-mstack](../setup-mstack/SKILL.md) | Configure models and reasoning effort, and find project verification setup. |
+| [setup-project](../setup-project/SKILL.md) | Create, show, or check this repository's project adapter. |
 | [how](../how/SKILL.md) | Understand code flow or where a change belongs. |
 | [interrogate](../interrogate/SKILL.md) | Challenge a change or design and reproduce findings. |
 | [sharpen](../sharpen/SKILL.md) | Rewrite a task prompt with concrete methods, evidence, and experiments. |
@@ -28,7 +29,7 @@ With no arguments, show the whole table. When asked about a listed command, give
 | [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
 | [help](SKILL.md) | Find a command. |
 
-To connect a project's own tools and procedures, point the user to the [project adapter](../mstack/references/project-adapter.md).
+To connect a project's own tools and procedures, point the user to `setup-project` and the [project adapter](../mstack/references/project-adapter.md).
 
 For project-specific static analysis recommendations, use `moonpa-mode` with a request to inspect the current project and recommend static analysis tools. This workflow returns advice.
 
