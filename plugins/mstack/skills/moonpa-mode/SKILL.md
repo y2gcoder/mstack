@@ -6,7 +6,7 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 # moonpa-mode
 
-mstack starts from Lauren Tan’s full [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack). The `../mstack/upstream/pstack/` directory contains the source at that commit and its [MIT license](../mstack/upstream/pstack/LICENSE).
+mstack bundles Lauren Tan’s full [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack). The `../mstack/upstream/pstack/` directory contains the source at that commit with mstack's added lines and a few recorded differences, and its [MIT license](../mstack/upstream/pstack/LICENSE).
 
 Resolve paths relative to this `SKILL.md`. In Claude Code, resolve them from the skill’s base directory and open the bundled files with the `Read` tool. Use `../mstack/upstream/pstack/` as `<pstack>`. On both automatic and explicit invocation, complete these reads before working on the project:
 

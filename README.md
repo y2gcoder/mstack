@@ -95,4 +95,4 @@ mise run upstream:test                                      # 스크립트 테�
 
 ## 출처와 라이선스
 
-mstack의 기준 버전은 [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack)이다. 플러그인은 원본 저작권 고지(`Copyright (c) 2026 Lauren Tan`)와 사용 허가 고지가 담긴 [pstack의 MIT 라이선스 전문](plugins/mstack/skills/mstack/upstream/pstack/LICENSE)을 포함한다.
+mstack의 기준 버전은 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack)이다. 번들은 이 버전의 원본에 mstack 줄을 더한 것이고, 그 밖의 차이는 [pstack 0.15.51 기록](docs/pstack-0.15.51.md)에 적는다. 플러그인은 원본 저작권 고지(`Copyright (c) 2026 Lauren Tan`)와 사용 허가 고지가 담긴 [pstack의 MIT 라이선스 전문](plugins/mstack/skills/mstack/upstream/pstack/LICENSE)을 포함한다.
