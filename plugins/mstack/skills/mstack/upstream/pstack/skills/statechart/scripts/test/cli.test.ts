@@ -4,12 +4,12 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
 import { drawn } from "./drawn.ts";
+import { posixOnly, REPLAY_JAVA, test } from "./posix.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
@@ -31,6 +31,7 @@ function run(
     env?: NodeJS.ProcessEnv;
   } = {},
 ) {
+  posixOnly(REPLAY_JAVA);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
   const out = path.join(tmp, "out");
   const log = path.join(tmp, "configs.log");
@@ -261,6 +262,7 @@ function startCommand(
     tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-")),
   }: { java?: string; tmpdir?: string } = {},
 ) {
+  posixOnly(REPLAY_JAVA);
   const name = path.basename(dir);
   const view = path.join(dir, "view.mjs");
   return spawn(

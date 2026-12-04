@@ -4,10 +4,10 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { extractFacts } from "../lean/run.ts";
+import { posixOnly, test } from "./posix.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "lean-corpus");
@@ -69,6 +69,7 @@ for (const name of fs.readdirSync(corpus).sort()) {
 }
 
 test("POSIX launcher dispatches .lean files and writes default <short-name>-proof folder", () => {
+  posixOnly("the launcher is a POSIX shell script");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-lean-launcher-"));
   try {
     const leanPath = path.join(tmp, "Clean.lean");
@@ -198,6 +199,7 @@ for (const [sig, expectedCode] of [
   ["SIGTERM", 143],
 ] as const) {
   test(`lean CLI cleans up child group and writes nothing on ${sig} (exit ${expectedCode})`, async () => {
+    posixOnly("child.kill ends a Windows process without a signal, so only windows.test.ts and the Windows end-to-end script cover interrupts");
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-lean-sig-"));
     try {
       const leanPath = path.join(tmp, "Slow.lean");
@@ -244,6 +246,7 @@ for (const [sig, expectedCode] of [
 }
 
 test("LEAN_SYSROOT rejects mismatched Lean versions before running Extract.lean", () => {
+  posixOnly("the fake lean and lake are shell scripts");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-lean-sysroot-"));
   try {
     const binDir = path.join(tmp, "fake-sysroot", "bin");
