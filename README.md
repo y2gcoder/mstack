@@ -14,7 +14,7 @@
 
 ## 설치와 업데이트
 
-비공개 `y2gcoder/mstack` 저장소에 접근할 수 있는 Git 인증이 필요하다. HTTPS Git credential helper가 대화형 입력 없이 자격 증명을 제공하도록 설정한다. macOS의 Codex CLI `0.172.0`과 Claude Code `2.1.333`에서 아래 명령을 확인했다.
+`y2gcoder/mstack` 저장소는 공개 저장소라서 Git 인증 없이 설치할 수 있다. macOS의 Codex CLI `0.172.0`과 Claude Code `2.1.333`에서 아래 명령을 확인했다.
 
 ### Codex
 
