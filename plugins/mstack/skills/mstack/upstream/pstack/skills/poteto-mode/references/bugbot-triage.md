@@ -2,6 +2,8 @@
 
 Use this reference when the Babysit playbook (`../playbooks/babysit.md`) handles Bugbot or review-automation comments. The goal is not to ignore Bugbot by default. The goal is to stop treating every comment as a required code change.
 
+In mstack, apply this rubric to the review automation the [project adapter](../../../../../references/project-adapter.md#slots)'s Review bot slot names, identified by its author login, and keep that project's learned patterns in the slot's pattern file in the format below, never in this file. The patterns here come from another team, so for a reviewer other than Bugbot use only the rubric, Ask by default, and that pattern file as dismissal precedent.
+
 ## Decision rubric
 
 Classify each Bugbot thread before acting:
