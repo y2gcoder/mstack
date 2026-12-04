@@ -2,6 +2,7 @@
 """Replay an mstack Eval case against two committed plugin revisions."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -53,6 +54,11 @@ MARKERS = {
     "mstack/references/codex.md": "# mstack in Codex",
     "mstack/references/claude-code.md": "# mstack in Claude Code",
 }
+EXCLUSION_RULE = "None. Every assigned run counts, and a BLOCKED run keeps its cell from passing."
+PROMOTE_RULE = (
+    "PASS only if every run passes its mechanical checks and every head reply passes every "
+    "criterion, in every trial (pass^k)."
+)
 
 
 def reflect_markers(legacy):
@@ -101,6 +107,33 @@ def check_help(answer, runtime, registered, skill=SHARPEN):
 
 def save(directory, filename, value):
     (directory / filename).write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+
+
+def trial_runs(cell, trials):
+    return [cell] if trials == 1 else [f"{cell}-t{trial}" for trial in range(1, trials + 1)]
+
+
+def preregistration(case, commits, runtimes, trials, runs, request):
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    harness = Path(__file__).resolve().parent
+    return {
+        "case": case.name, "revisions": commits, "runtimes": list(runtimes), "trials": trials,
+        "runs": runs, "request": request, "rubric_sha256": digest(case / "rubric.md"),
+        "checks_sha256": {name: digest(harness / name) for name in ("run.py", "runtimes.py")},
+        "exclusion_rule": EXCLUSION_RULE, "promote_rule": PROMOTE_RULE,
+    }
+
+
+def cell_totals(results):
+    cells = {}
+    for cell, status in results:
+        counts = cells.setdefault(cell, {"assigned": 0, "PASS": 0, "FAIL": 0, "BLOCKED": 0})
+        counts["assigned"] += 1
+        counts[status] += 1
+    passed = sum(counts["PASS"] == counts["assigned"] for counts in cells.values())
+    return cells, f"{passed}/{len(cells)}"
 
 
 def revision(ref):
@@ -227,7 +260,11 @@ def main():
     parser.add_argument("--claude-keychain", action="store_true",
                         help="Inherit Claude subscription auth from the macOS Keychain into scratch state")
     parser.add_argument("--check-eval", metavar="REV", help="Also verify the public Eval entry point at REV")
+    parser.add_argument("--trials", type=int, default=1, metavar="K",
+                        help="Independent fresh sessions per cell (use 2 or more when variance could flip the verdict)")
     args = parser.parse_args()
+    if args.trials < 1:
+        parser.error("--trials must be at least 1")
     case = CASE.parent / args.case
     target = REFLECT if args.case == "reflect" else SHARPEN
     baseline = REFLECT_BASELINE if target == REFLECT else BASELINE
@@ -253,7 +290,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="cedar-") as temporary, ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
-        jobs = {}
+        planned = []
         for runtime in set(runtimes) | {"claude"}:
             try:
                 summary["runtime_versions"][runtime] = subprocess.check_output(
@@ -261,7 +298,7 @@ def main():
                 ).strip()
             except (OSError, subprocess.SubprocessError):
                 summary["runtime_versions"][runtime] = "unavailable"
-        for key, source in sources.items():
+        for key in sources:
             for runtime in runtimes:
                 adapter = "claude-code" if runtime == "claude" else "codex"
                 adapter_path = f"mstack/references/{adapter}.md"
@@ -280,13 +317,21 @@ def main():
                         "help": ("mstack:help", HELP_REQUEST.format(name=name), {}),
                     }
                 for action, (skill, prompt, markers) in actions.items():
-                    run_name = f"{key}-{runtime}-{action}"
-                    project = case / "project" if target == REFLECT and action in ("direct", "moonpa") else None
-                    future = pool.submit(
-                        guarded_run, root, source, runtime, args.claude_keychain, skill, prompt, markers, project,
-                    )
-                    jobs[run_name] = (key, runtime, action, skill, prompt, markers, future)
-        for run_name, (key, runtime, action, skill, prompt, markers, future) in jobs.items():
+                    cell = f"{key}-{runtime}-{action}"
+                    for run_name in trial_runs(cell, args.trials):
+                        planned.append((run_name, cell, key, runtime, action, skill, prompt, markers))
+        save(args.evidence, "plan.json", preregistration(
+            case, commits, runtimes, args.trials, [spec[0] for spec in planned], request,
+        ))
+        jobs = {}
+        for run_name, cell, key, runtime, action, skill, prompt, markers in planned:
+            project = case / "project" if target == REFLECT and action in ("direct", "moonpa") else None
+            future = pool.submit(
+                guarded_run, root, sources[key], runtime, args.claude_keychain, skill, prompt, markers, project,
+            )
+            jobs[run_name] = (cell, key, runtime, action, skill, prompt, markers, future)
+        results = []
+        for run_name, (cell, key, runtime, action, skill, prompt, markers, future) in jobs.items():
             run = future.result()
             save(args.evidence, f"{run_name}.json", {
                 "revision": commits[key], "runtime": runtime, "skill": skill, "prompt": prompt, **asdict(run),
@@ -311,13 +356,16 @@ def main():
             if status == "PASS" and action in ("direct", "moonpa") and run.invocation:
                 outputs[run_name] = run
             summary["mechanical"][run_name] = {"status": status, "notes": notes}
+            results.append((cell, status))
+        summary["cells"], summary["pass_k"] = cell_totals(results)
         if target == SHARPEN:
             failures = check_help((case / "wrong-help.json").read_text(), "claude", registered=True)
             summary["mechanical"]["wrong-help-fixture"] = {
                 "status": "PASS" if failures == ["Help says registered=false, runtime lists true"] else "FAIL",
                 "notes": failures,
             }
-        required_replies = {f"head-{runtime}-{route}" for runtime in runtimes for route in ("direct", "moonpa")}
+        required_replies = {name for runtime in runtimes for route in ("direct", "moonpa")
+                            for name in trial_runs(f"head-{runtime}-{route}", args.trials)}
         if required_replies <= outputs.keys():
             status, verdict, reason = attest_blind(root, args.evidence, outputs, request, case, args.claude_keychain)
             if status == "PASS" and any(not score["pass"] for key in required_replies for score in verdict[key].values()):

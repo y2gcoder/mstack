@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from run import CASE, SHARPEN, check_help, check_route, blind_answer
+from run import CASE, SHARPEN, check_help, check_route, blind_answer, cell_totals, preregistration, trial_runs
 from runtimes import Run
 
 
@@ -42,6 +42,36 @@ class RouteEvidence(unittest.TestCase):
         self.assertEqual(check_route(run, SHARPEN, ("path/to/skill",))[0], "FAIL")
         run.blocked = "Authentication unavailable"
         self.assertEqual(check_route(run, SHARPEN, ("path/to/skill",))[0], "BLOCKED")
+
+
+class RepeatedTrials(unittest.TestCase):
+    def test_single_trial_keeps_the_cell_name(self):
+        self.assertEqual(trial_runs("head-claude-direct", 1), ["head-claude-direct"])
+
+    def test_each_trial_gets_its_own_run(self):
+        runs = trial_runs("head-claude-direct", 3)
+        self.assertEqual(len(set(runs)), 3)
+        self.assertTrue(all(run.startswith("head-claude-direct") for run in runs))
+
+    def test_one_failed_or_blocked_trial_keeps_the_cell_from_passing(self):
+        cells, pass_k = cell_totals([
+            ("head-claude-direct", "PASS"), ("head-claude-direct", "PASS"),
+            ("head-codex-direct", "PASS"), ("head-codex-direct", "FAIL"),
+            ("head-codex-moonpa", "PASS"), ("head-codex-moonpa", "BLOCKED"),
+        ])
+        self.assertEqual(pass_k, "1/3")
+        self.assertEqual(cells["head-codex-moonpa"], {"assigned": 2, "PASS": 1, "FAIL": 0, "BLOCKED": 1})
+
+
+class Preregistration(unittest.TestCase):
+    def test_plan_freezes_the_rubric_checks_and_runs(self):
+        runs = trial_runs("head-claude-direct", 2)
+        plan = preregistration(CASE, {"base": "a" * 40, "head": "b" * 40}, ("claude",), 2, runs, "request")
+        self.assertEqual(plan["runs"], runs)
+        self.assertEqual(plan["trials"], 2)
+        self.assertRegex(plan["rubric_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(set(plan["checks_sha256"]), {"run.py", "runtimes.py"})
+        self.assertTrue(plan["exclusion_rule"] and plan["promote_rule"])
 
 
 class BlindReply(unittest.TestCase):
