@@ -51,10 +51,10 @@ test("the Node entry point checks TLA+ from a path with spaces and Latin letters
 });
 
 // Java decodes its command line with the ANSI code page. A path with characters outside it, such as
-// Hangul on a Western Windows, reaches TLC as question marks.
+// Hangul on a Western Windows, would reach TLC as question marks, so check() hands Java relative names.
 test(
   "the Node entry point checks TLA+ from a path with characters outside the ANSI code page",
-  { skip: noTlc, todo: process.platform === "win32" && "Java cannot take such characters in its arguments on Windows" },
+  { skip: noTlc },
   (t) => {
     checksFromSpacedPath(t, "statechart & 한글-");
   },

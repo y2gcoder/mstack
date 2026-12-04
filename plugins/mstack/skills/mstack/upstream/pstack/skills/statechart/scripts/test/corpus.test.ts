@@ -4,6 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
+import { checkView } from "../frontends/view.ts";
+import { compile } from "../pipeline.ts";
 import { check, PINNED_FLAGS } from "../run.ts";
 import { posixOnly, REPLAY_JAVA, test } from "./posix.ts";
 
@@ -448,3 +451,21 @@ test(
     );
   },
 );
+
+for (const relativePaths of [false, true])
+  test(
+    `check() in a folder whose name is not ASCII gives the committed chart and report${relativePaths ? " when it hands Java names relative to its working directory" : ""}`,
+    { skip },
+    async () => {
+      const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), "경로 é");
+      fs.cpSync(path.join(corpus, "FirstRule"), dir, { recursive: true });
+      const result = await check(path.join(dir, "FirstRule.tla"), path.join(dir, "FirstRule.cfg"), {
+        relativePaths,
+      });
+      const files = new Map(compile(result, checkView({}, inspect)).files);
+      for (const name of ["chart.mmd", "report.md"]) {
+        const text = [...(files.get(name) ?? [])].map(String).join("");
+        assert.equal(`${text}\n`, read(path.join(corpus, "FirstRule", name)).replaceAll("\r\n", "\n"), name);
+      }
+    },
+  );
