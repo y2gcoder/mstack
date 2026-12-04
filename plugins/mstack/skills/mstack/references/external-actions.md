@@ -5,9 +5,9 @@ These stages decide when an action proceeds in every mstack workflow and runtime
 | Class | Examples | Default stage |
 | --- | --- | --- |
 | Local work and external reads | Edits, local commits, worktrees, tests, reading the forge, tracker, or any MCP source | Proceed |
-| External writes within your own work | Pushing your work branch, opening a PR, editing your own PR's title or body | After approval |
+| External writes within your own work | Pushing your work branch, including `--force-with-lease` after rebasing a branch only you write, opening a PR, editing your own PR's title or body | After approval |
 | Writes visible to others | Ticket updates, chat messages, PR comments and review replies, review requests | After approval |
-| Hard to reverse | Merging, force-push, pushing a shared or protected branch, deploy, release or publish, deleting remote branches or data, changing shared-environment data, customer messages | Only on the operator's explicit request for that operation |
+| Hard to reverse | Merging, any other force-push, pushing a shared or protected branch, deploy, release or publish, deleting remote branches or data, changing shared-environment data, customer messages | Only on the operator's explicit request for that operation |
 
 ## Stages
 
