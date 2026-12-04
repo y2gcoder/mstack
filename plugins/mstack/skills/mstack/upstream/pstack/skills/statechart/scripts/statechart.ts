@@ -4,8 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { killGroup } from "./kill.ts";
 import { shortName } from "./lean/ir.ts";
-import { killGroup, messageOf } from "./run.ts";
+import { messageOf } from "./run.ts";
 
 const USAGE = `Usage: statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR]
        statechart FILE.lean THEOREM [--view FILE] [--tactics] [--out DIR]
@@ -112,7 +113,7 @@ try {
     throw new Error(`Cannot find the view file ${command.viewFile}.`);
 
   const { out } = command;
-  let entries: string[] = [];
+  let entries: string[] | undefined;
   let dest: string;
   try {
     entries = fs.readdirSync(out);
@@ -130,7 +131,7 @@ try {
       );
     dest = path.resolve(out);
   }
-  if (entries.length)
+  if (entries?.length)
     throw new Error(
       `${out} is not empty. It has ${entries.sort()[0]}. The command writes only to a new or empty folder. Pass --out with a new folder.`,
     );
@@ -141,6 +142,7 @@ try {
   const done = path.join(stage, "done");
   let tmp: string | undefined;
   let janitor: ChildProcess | undefined;
+  let janitorExit: Promise<boolean> | undefined;
   let exitCode: number;
   try {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
@@ -178,27 +180,37 @@ try {
       {
         detached: true,
         stdio: ["ignore", "inherit", "inherit"],
-        env: { ...process.env, TMPDIR: tmp },
+        env: {
+          ...process.env,
+          TMPDIR: tmp,
+          ...(process.platform === "win32" ? { TEMP: tmp, TMP: tmp } : {}),
+        },
+        windowsHide: true,
       },
     );
-    janitor = spawn(
-      "/bin/sh",
-      [
-        "-c",
-        'while read -r line; do :; done; kill -s KILL -- "-$1"; rm -rf -- "$2" "$3"',
-        "sh",
-        String(worker.pid),
-        stage,
-        tmp,
-      ],
-      { detached: true, stdio: ["pipe", "ignore", "ignore"] },
-    );
-    const exited = new Promise<number>((resolve) =>
-      worker.on("exit", (code) => resolve(code ?? 2)),
-    );
+    if (worker.pid !== undefined) {
+      const cleanup = spawn(
+        process.execPath,
+        [...runtime, path.join(import.meta.dirname, "janitor.ts"), String(worker.pid), stage, tmp],
+        { detached: true, stdio: ["pipe", "ignore", "ignore"], windowsHide: true },
+      );
+      cleanup.stdin.on("error", () => {});
+      janitor = cleanup;
+      janitorExit = new Promise<boolean>((resolve) => {
+        cleanup.once("error", () => resolve(false));
+        cleanup.once("exit", (code) => resolve(code === 0));
+      });
+    }
+    const exited = new Promise<number>((resolve, reject) => {
+      worker.once("error", reject);
+      worker.once("exit", (code) => resolve(code ?? 2));
+    });
     await Promise.race([stopped, exited]);
-    await killGroup(worker.pid as number);
+    const running = worker.exitCode === null && worker.signalCode === null;
+    if (worker.pid !== undefined && (running || process.platform !== "win32"))
+      await killGroup(worker.pid);
     const verdict = await exited;
+    janitor?.stdin?.write("stopped\n");
     if (stop) {
       console.error(`${stop} stopped the check, so the command wrote nothing.`);
       exitCode = 128 + os.constants.signals[stop];
@@ -208,6 +220,14 @@ try {
     } else if ((verdict === 0 || verdict === 1) && fs.existsSync(done)) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       try {
+        // MoveFileExW cannot replace an existing directory.
+        if (process.platform === "win32" && entries !== undefined) {
+          try {
+            fs.rmdirSync(dest);
+          } catch (error) {
+            if (codeOf(error) !== "ENOENT") throw error;
+          }
+        }
         fs.renameSync(done, dest);
       } catch (error) {
         if (codeOf(error) !== "ENOTEMPTY" && codeOf(error) !== "EEXIST") throw error;
@@ -221,9 +241,11 @@ try {
       exitCode = verdict;
     } else exitCode = 2;
   } finally {
-    fs.rmSync(stage, { recursive: true, force: true });
-    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
-    janitor?.kill("SIGKILL");
+    janitor?.stdin?.end();
+    if (!(await janitorExit)) {
+      fs.rmSync(stage, { recursive: true, force: true, maxRetries: 5 });
+      if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+    }
   }
   process.exit(exitCode);
 } catch (error) {
