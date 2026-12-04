@@ -14,7 +14,7 @@ mstack은 pstack 0.15.36 전체를 `plugins/mstack/skills/mstack/upstream/pstack
 - 흡수한 변경은 출처 PR과 달라지는 동작을 PR 본문에 적고, 두 런타임의 새 세션에서 확인한다.
 - 채택하지 않기로 한 변경과 이유는 아래 목록에 더한다.
 
-지금까지 흡수한 것은 sharpen(#23), reflect(#27), why(#29), architect와 arena(#30), Opening a PR(#32), Multi-phase plan(#35), Statechart의 CRLF 처리(#22), 쓰이지 않는 다단계 계획 검사기 삭제다.
+지금까지 흡수한 것은 sharpen(#23), reflect(#27), why(#29), architect와 arena(#30), Opening a PR(#32), Multi-phase plan(#35), Statechart의 CRLF 처리(#22), 쓰이지 않는 다단계 계획 검사기 삭제, 0.15.51 검토에서 가져온 no-prose와 도움말·Why·benchmark-checklist 정리다.
 
 채택하지 않은 것은 다음과 같다.
 
@@ -22,6 +22,13 @@ mstack은 pstack 0.15.36 전체를 `plugins/mstack/skills/mstack/upstream/pstack
 - Orchestrate 플레이북의 삭제. 원본은 이 플레이북을 `poteto-mode`에서 빼 별도 플러그인으로 옮겼다. mstack은 조정한 사본을 유지한다.
 - 원본의 `poteto-mode/worker.md`. mstack은 자체 `references/worker.md`를 쓴다.
 - Shipping과 Autopilot의 검증 절차. `references/pr-verification.md`가 대신한다.
+- Cursor 모델 라우팅(cursor/plugins#1249, #1283, #1284). Opus 우선 기본값, Fable 예외, `-fast` 이름, `setup-pstack`의 역할 정리, `poteto-agent`의 `model:` 고정은 mstack 모델 프로필이 대신한다. `poteto-agent`는 Claude Code가 그대로 읽으므로 Cursor 모델 이름을 넣지 않는다.
+- 다른 회사 모델로 하는 검토(`show-me-your-work`). 한 회사의 모델만 쓰는 런타임에서 할 수 없으므로 다른 모델 계열로 검토하는 기존 문장을 유지한다.
+- 플레이북의 "fast or standard speed" 삭제. 모델 프로필이 속도 지시보다 우선하므로 동작이 같다.
+- 짧아진 Opening a PR에 맞춰 `autopilot-stack`의 "Size and stacks" 참조를 지운 변경. mstack의 Opening a PR에는 그 절이 남아 있다.
+- 원본 README와 `docs/guide/`, Benny 자동화. mstack의 작업 흐름이 읽지 않는다.
+
+0.15.51까지의 파일별 결정과 보류 목록은 [pstack 0.15.51 변경 검토 기록](../pstack-0.15.51.md)에 있다.
 
 ## 트레이드오프
 
