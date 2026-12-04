@@ -48,7 +48,7 @@ Use the upstream stage that selected the delegate to choose the profile key. Eac
 
 ## Worker kickoff
 
-1. Start each delegate's brief with `Read <absolute path to the installed worker.md> before anything else.` Use [worker.md](worker.md) for mstack delegates, including fallback agents, routed skill reviewers, and PR verifiers. Give the child its role, scope, permitted actions, success criteria, and the installed paths it should read.
+1. Start each delegate's brief with `Read <absolute path to the installed worker.md> before anything else.` Name mstack's [worker.md](worker.md) for mstack delegates, including fallback agents, routed skill reviewers, and PR verifiers. It sends the delegate on to the bundled [poteto-mode worker.md](../upstream/pstack/skills/poteto-mode/worker.md), so the first line never names the bundled file. Give the child its role, scope, permitted actions, success criteria, and the installed paths it should read.
 2. Start a fresh delegate for each task, fix round, and retry. Pass the original brief, later directions and the previous result when relevant. Resume an existing worker only when its checkout, uncommitted changes, or live process needs to be retained, or when the active panel calls for a revision in the same seat.
 3. Associate the delegate ID with its mstack role and requested pair at launch. Read the runtime's metadata for the actual model and effort when available. Record any fallback or inheritance. Report fields that the runtime did not expose as unverified.
 
