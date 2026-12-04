@@ -8,7 +8,7 @@ Use this playbook to prepare or open a PR for completed work.
 
 **Size and stacks.** Base independent PRs on trunk. Base a follow-up that depends on an open PR on that PR's branch. When the parent lands, follow the [Shipping playbook](shipping.md) for retargeting and reverifying the child.
 
-**Publish.** Follow the repository's authorization rules before pushing, creating a PR, or changing an existing PR. A request for a draft of the title and body ends with that local preparation. If the requested delivery requires permission you lack, finish the local preparation and ask for the missing permission.
+**Publish.** Apply mstack's [external action stages](../../../../../references/external-actions.md) before pushing, creating a PR, or changing an existing PR. A request for a draft of the title and body ends with that local preparation. If the requested delivery requires permission you lack, finish the local preparation and ask for the missing permission.
 
 Use the repository's configured PR tool or the runtime's native PR tool. Otherwise use Origin if it resolves the repository, or `gh` for GitHub. Use the same forge for subsequent PR operations. Open ready by default and honor an explicit request for a draft. For ready PRs, set `draft: false` in a native tool, use `origin pr create --status open`, or omit `--draft` with `gh pr create`. Confirm the resulting URL and state. If the PR opened as a draft when ready was requested, check authorization before marking it ready.
 

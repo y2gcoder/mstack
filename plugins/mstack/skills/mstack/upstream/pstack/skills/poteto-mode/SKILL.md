@@ -81,6 +81,8 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Autonomy
 
+When running through mstack, its [external action stages](../../../../references/external-actions.md) decide when MCP writes and other external actions proceed, and they take precedence over the first three paragraphs below.
+
 **Just do it.** Use any MCP tool. Reversible work and external actions (team chat, ticket updates, kicking off evals) proceed without asking.
 
 **Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.

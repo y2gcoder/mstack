@@ -13,3 +13,5 @@ The human supervises asynchronously. Agents must stay unblocked. Make reasonable
 - Irreversible actions (force-push, delete production data, send external messages) still require confirmation.
 - Reversible actions (write code, edit notes, split tasks) should proceed without blocking.
 - Product direction comes from the human. Execution should not block.
+
+When running through mstack, its [external action stages](../../../../references/external-actions.md) decide which actions outside the local workspace wait for the human.
