@@ -291,6 +291,29 @@ if ($Mode -eq 'tla') {
     "tlc.out: $line"
   }
 
+  Check 'CRLF spec, config and view as git on Windows checks them out' {
+    $notes = @()
+    foreach ($name in 'FirstRule', 'Login') {
+      $dir = Join-Path $Work "crlf-$name"
+      Copy-Case $name $dir
+      foreach ($file in Get-ChildItem $dir -File) {
+        [System.IO.File]::WriteAllText($file.FullName, ((Read-Text $file.FullName) -replace "`r?`n", "`r`n"), $utf8)
+      }
+      Assert ([System.IO.File]::ReadAllBytes((Join-Path $dir "$name.tla")) -contains 13) "$name.tla has no CR bytes after conversion"
+      $viewFile = Join-Path $dir 'view.mjs'
+      $arguments = @((Join-Path $dir "$name.tla"))
+      if (Test-Path $viewFile) { $arguments += @('--view', $viewFile) }
+      $arguments += @('--out', (Join-Path $dir 'out'))
+      $r = Invoke-Statechart $arguments
+      $want = if ($name -eq 'FirstRule') { 1 } else { 0 }
+      Assert ($r.Code -eq $want) "$name with CRLF files: exit $($r.Code), want $want, stderr: $(Short $r.Err)"
+      Assert-Same (Join-Path $dir 'out/chart.mmd') (Join-Path $corpus "$name/chart.mmd") "$name chart.mmd"
+      Assert-Same (Join-Path $dir 'out/report.md') (Join-Path $corpus "$name/report.md") "$name report.md"
+      $notes += "$name exit $want"
+    }
+    "all input files converted to CRLF; $($notes -join ', '); chart.mmd and report.md match the LF ones"
+  }
+
   Check 'SANY error location with a CRLF spec in a non-ASCII path' {
     $bad = Join-Path $spaced 'Bad.tla'
     [System.IO.File]::WriteAllText($bad, "---- MODULE Bad ----`r`nVARIABLE x`r`nInit == x = `r`n====`r`n", $utf8)
@@ -336,6 +359,36 @@ if ($Mode -eq 'tla') {
     "exit 1; redirected TEMP empty afterwards; statechart-* folders in the default temp: $before -> $after"
   }
 
+  Check 'every corpus spec, run live through the launcher, matches its committed chart and report' {
+    $mismatch = @()
+    $count = 0
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    foreach ($case in Get-ChildItem $corpus -Directory | Sort-Object Name) {
+      $name = $case.Name
+      $dir = Join-Path $Work "corpus/$name"
+      Copy-Case $name $dir
+      $viewFile = Join-Path $dir 'view.mjs'
+      $arguments = @((Join-Path $dir "$name.tla"))
+      if (Test-Path $viewFile) { $arguments += @('--view', $viewFile) }
+      $arguments += @('--out', (Join-Path $dir 'out'))
+      $r = Invoke-Statechart $arguments
+      $first = Join-Path $case.FullName 'verdict-1.exit'
+      $plain = if (Test-Path $first) { [int](Read-Text $first).Trim() } else { 0 }
+      $want = if ($plain -eq 0) { 0 } elseif ($plain -in 11, 12, 13) { 1 } else { 2 }
+      $count++
+      if ($r.Code -ne $want) { $mismatch += "$name exit $($r.Code) want $want"; continue }
+      foreach ($file in 'report.md', 'chart.mmd') {
+        $expected = Join-Path $case.FullName $file
+        $actual = Join-Path $dir "out/$file"
+        if (-not (Test-Path $expected)) { continue }
+        if (-not (Test-Path $actual)) { $mismatch += "$name lacks $file"; continue }
+        if ((Norm (Read-Text $actual)) -cne (Norm (Read-Text $expected))) { $mismatch += "$name $file differs" }
+      }
+    }
+    Assert ($mismatch.Count -eq 0) "$($mismatch.Count) of $count differ: $($mismatch -join '; ')"
+    "$count corpus specs, exit code, report.md and chart.mmd all match, in $([math]::Round($clock.Elapsed.TotalSeconds)) s"
+  }
+
   Check 'interrupt with a real Ctrl+C stops the whole process tree' { Test-Termination 'ctrl-c' }
   Check 'forced exit of the parent: the janitor stops the tree and cleans' { Test-Termination 'forced' }
 }
@@ -349,7 +402,8 @@ if ($Mode -eq 'mise') {
     Assert ($r.Code -eq 1) "exit $($r.Code), stderr: $(Short $r.Err)"
     Assert-Same (Join-Path $dir 'out/chart.mmd') (Join-Path $corpus 'FirstRule/chart.mmd') 'chart.mmd'
     Assert-Same (Join-Path $dir 'out/report.md') (Join-Path $corpus 'FirstRule/report.md') 'report.md'
-    "exit 1 in $($r.Seconds) s; mise installed temurin-25 and the pinned tla2tools.jar; chart.mmd and report.md match the committed ones"
+    $running = (Read-Text (Join-Path $dir 'out/tlc.out') -split "`r?`n" | Where-Object { $_ -like '*worker*' } | Select-Object -First 1)
+    "exit 1 in $($r.Seconds) s with TLA2TOOLS and JAVA unset; chart.mmd and report.md match the committed ones; TLC reports: $running"
   }
   Check 'second run finds the installed tools without installing' {
     $dir = Join-Path $Work 'misesecond'
