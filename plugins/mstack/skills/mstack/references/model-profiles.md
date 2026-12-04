@@ -24,7 +24,7 @@ arena-runners sonnet medium
 
 ## Roles
 
-Use the upstream stage that selected the delegate to choose the profile key. Each row maps a line in the bundled [setup-pstack](../upstream/pstack/skills/setup-pstack/SKILL.md) to one key. Names grouped on one upstream line share a setting. A single pair is reused for every delegate that the stage already calls for.
+Use the upstream stage that selected the delegate to choose the profile key. Each row maps a line of the pstack model rule to one key. The bundled [setup-pstack](../upstream/pstack/skills/setup-pstack/SKILL.md) writes every line except `hardest tasks` and `architect runners`, which it has retired and mstack keeps as optional keys. Names grouped on one upstream line share a setting. A single pair is reused for every delegate that the stage already calls for.
 
 | pstack setting | mstack key | Native delegation |
 | --- | --- | --- |
