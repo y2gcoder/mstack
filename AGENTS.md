@@ -1,6 +1,6 @@
 # mstack
 
-개인 프로젝트 여러 곳에서 Codex와 Claude Code에 설치해 쓰는 개발 도구다. 첫 릴리스 범위는 `docs/00-brief.md`에 있다.
+여러 프로젝트에서 Codex와 Claude Code에 설치해 쓰는 개발 도구다. 첫 릴리스 범위는 `docs/00-brief.md`에, 회사 저장소까지 넓힌 구조는 `docs/adr/0001-core-and-project-adapters.md`에 있다.
 
 이 파일은 Codex와 Claude Code가 둘 다 직접 읽는다. `CLAUDE.md`는 만들지 않는다.
 
@@ -21,7 +21,7 @@
 
 - 배포본의 원본은 `plugins/mstack/`에서 관리한다. `upstream/pstack/`에는 고정한 pstack 버전을 두고, Codex와 Claude Code의 도구와 경로 차이는 각 어댑터에 반영한다.
 - 패키지 안의 스킬과 자료는 상대 경로로 참조해 홈 레포와 개발자의 로컬 체크아웃 없이 설치할 수 있게 한다. 모델 프로필처럼 사용자가 고르는 설정은 업데이트 이후에도 읽을 수 있는 패키지 밖 사용자 경로에 둔다.
-- mstack이 실행되는 프로젝트의 지침에 따라 빌드·테스트·화면 검증 도구를 선택한다. `create-verification-skill`이 만드는 검증 스킬과 기능 목록은 해당 프로젝트에 둔다.
+- mstack이 실행되는 프로젝트의 지침에 따라 빌드·테스트·화면 검증 도구를 선택한다. `create-verification-skill`이 만드는 검증 스킬과 기능 목록은 해당 프로젝트에 둔다. 프로젝트마다 다른 도구와 절차는 이 저장소에 쓰지 않고 그 프로젝트의 어댑터(`plugins/mstack/skills/mstack/references/project-adapter.md`)가 가리키게 한다.
 
 ## 플러그인 검증
 

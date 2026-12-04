@@ -1,6 +1,6 @@
 ---
 name: moonpa-mode
-description: "Default workflow for engineering in Moonpa's personal projects. Use for code investigation, bug fixes, feature design, refactoring, performance, code review, CI, and project static analysis recommendations. 개인 프로젝트에서 코드 조사·버그 수정·기능 설계·리팩터링·리뷰·CI 작업을 요청할 때 사용한다."
+description: "Default engineering workflow for a code repository. Use for code investigation, bug fixes, feature design, refactoring, performance, code review, CI, and project static analysis recommendations. 저장소의 코드 조사·버그 수정·기능 설계·리팩터링·성능 개선·코드 리뷰·CI·정적 분석 추천을 요청할 때 사용한다."
 allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 

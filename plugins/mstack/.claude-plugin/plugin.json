@@ -1,6 +1,6 @@
 {
   "name": "mstack",
-  "description": "Moonpa Stack and its default moonpa-mode workflow for personal engineering projects",
+  "description": "Moonpa Stack and its default moonpa-mode workflow for engineering projects",
   "version": "0.7.0",
   "agents": [
     "./skills/mstack/upstream/pstack/agents/poteto-agent.md",
