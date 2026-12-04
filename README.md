@@ -45,7 +45,9 @@ claude plugin update mstack@mstack
 
 mstack은 사용자와 저장소의 지침을 먼저 따른다. 그 프로젝트의 검증 도구, PR 절차, 승인 단계는 프로젝트 어댑터 파일 하나에 적는다. mstack은 저장소의 `.agents/mstack/project.md`를 먼저 찾고, 없으면 런타임 설정 디렉터리(Codex는 `~/.codex`, Claude Code는 `~/.claude`)의 `mstack/projects/<owner>/<repo>/project.md`를 찾는다. `<owner>/<repo>`는 `origin` 원격 주소에서 얻는다. 저장소에 넣을 수 없는 절차는 사용자 경로에 두고, 두 도구에서 모두 쓰려면 양쪽 설정 디렉터리에 둔다. 적을 수 있는 항목과 기본값은 [프로젝트 어댑터](plugins/mstack/skills/mstack/references/project-adapter.md)에 있다.
 
-`moonpa-mode`를 직접 호출할 때만 쓰려면 어댑터에 `## Automatic selection` 항목을 만들고 `explicit only`라고 적는다. 그러면 두 도구 모두에서 `moonpa-mode`가 자동으로 선택됐을 때 에이전트가 mstack은 이 프로젝트에서 명시 호출 전용이라고 한 줄로 알리고, mstack 없이 저장소 지침에 따라 요청을 처리한다. 이 항목은 지침이라서 런타임이 강제하지 않는다. Claude Code에서는 프로젝트의 `.claude/settings.local.json`에 아래 거부 규칙을 넣어 모델의 자동 호출을 막을 수 있다. `/mstack:moonpa-mode`로 직접 호출하는 것은 그대로 된다. 이 파일은 그 프로젝트의 내 설정이므로 프로젝트 커밋에 넣지 않는다. 직접 만들었다면 전역 gitignore나 `.git/info/exclude`에 추가한다. Codex에는 저장소별로 자동 선택만 끄는 설정이 없다.
+Claude Code는 플러그인 폴더 밖의 파일을 읽을 때 권한을 확인한다. 어댑터를 사용자 경로에 두면 `~/.claude/mstack/` 읽기를 허용해 둔다. 읽지 못하면 mstack은 기본값으로 동작하고 승인 없이 push하지 않는다.
+
+어댑터가 있으면 `moonpa-mode`가 자동으로 선택되어도 그 프로젝트의 절차를 따르므로, 자동 선택을 끄는 기능은 따로 두지 않는다. 그래도 Claude Code에서 직접 호출할 때만 쓰려면 프로젝트의 `.claude/settings.local.json`에 아래 거부 규칙을 넣는다. `/mstack:moonpa-mode`로 직접 호출하는 것은 그대로 된다. 이 파일은 그 프로젝트의 내 설정이므로 프로젝트 커밋에 넣지 않는다. 직접 만들었다면 전역 gitignore나 `.git/info/exclude`에 추가한다. Codex에는 저장소별로 자동 선택만 끄는 설정이 없다.
 
 ```json
 { "permissions": { "deny": ["Skill(mstack:moonpa-mode)"] } }

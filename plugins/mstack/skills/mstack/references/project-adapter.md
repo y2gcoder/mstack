@@ -20,7 +20,6 @@ Operator and repository instructions come first, then the project adapter, then 
 
 Each slot is a `##` heading with one of the names below and free-form markdown under it. Every slot is optional. Ignore any other heading.
 
-- **Automatic selection.** `explicit only` means mstack's entry skill, `moonpa-mode`, applies in this project only when the user invokes it explicitly. Default: automatic selection is allowed.
 - **Approval stages.** Places classes or individual actions from the [external action stages](external-actions.md) into stages. Default: the stages in that file.
 - **Spec decision.** Whether and how this project writes a spec before implementation, naming the project's spec skill. It runs before implementation in Feature and Bug fix. Default: no separate spec beyond the playbook's design steps.
 - **Verification surface.** What stands in for `control-cli` and `control-ui`, the project's verification skill, and how to run the real user path here. It informs the control-skill trigger in `poteto-mode`, reproduction and verification steps in every playbook, and the user path in [independent PR verification](pr-verification.md). Default: the runtime adapter's mapping and the repository's instructions.

@@ -28,7 +28,7 @@ With no arguments, show the whole table. When asked about a listed command, give
 | [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
 | [help](SKILL.md) | Find a command. |
 
-To connect a project's own tools and procedures, or to make `moonpa-mode` explicit-only in one project, point the user to the [project adapter](../mstack/references/project-adapter.md).
+To connect a project's own tools and procedures, point the user to the [project adapter](../mstack/references/project-adapter.md).
 
 For project-specific static analysis recommendations, use `moonpa-mode` with a request to inspect the current project and recommend static analysis tools. This workflow returns advice.
 
