@@ -13,7 +13,7 @@ In the main thread, search with `rg` and read the relevant range. Use the prior 
 
 ## Leave a checkpoint
 
-At each phase boundary, update the current plan or checkpoint with the goal, worktree and revision, completed steps, verification commands and results, unresolved decisions, and the exact next action. Update the issue or PR where the project workflow authorizes it. Use a local note when an external update needs approval.
+At each phase boundary, update the current plan or checkpoint with the goal, worktree and revision, completed steps, verification commands and results, unresolved decisions, and the exact next action. Write it where the [project adapter](project-adapter.md#slots)'s Checkpoint location slot names when that slot is filled. Update the issue or PR only as the [external action stages](external-actions.md) allow. Use a local note while an update waits for approval.
 
 If the next phase is likely to reach the context limit, write the checkpoint first. In Claude Code, run `/compact` at the phase boundary if the session can issue it. Include the checkpoint path and the next action in the compaction instructions. With auto-compaction, reopen that checkpoint before continuing. See [Claude Code's context-window guide](https://code.claude.com/docs/en/context-window#when-your-context-fills-up).
 

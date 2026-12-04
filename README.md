@@ -1,8 +1,8 @@
 # mstack · Moonpa Stack
 
-로렌 탄의 pstack을 바탕으로, 개인 프로젝트에서 쓰는 개발 흐름에 맞게 다듬은 Codex와 Claude Code용 플러그인이다.
+로렌 탄의 pstack을 바탕으로 다듬은 Codex와 Claude Code용 개발 흐름 플러그인이다. 어느 프로젝트에서든 그 저장소의 지침을 먼저 따르고, 프로젝트마다 다른 도구와 절차는 프로젝트 어댑터로 연결한다.
 
-개인 프로젝트에서 코드 조사, 버그 수정, 기능 설계 등을 요청하면 기본 스킬 [`moonpa-mode`](plugins/mstack/skills/moonpa-mode/SKILL.md)가 자동으로 선택된다. 직접 실행하려면 Codex에서 `$`를 입력해 `mstack:moonpa-mode`를 선택하거나 Claude Code에서 `/mstack:moonpa-mode`를 입력한 뒤 요청을 적는다. `mstack:help`에서 `how`, `interrogate`, `sharpen`, `reflect`, `reframe`, `statechart`, 프로젝트 검증 스킬 생성과 PR 독립 검증을 직접 호출하는 방법을 볼 수 있다. [0.4.0의 pstack 반영 내역](docs/pstack-0.4.0.md)에 각 기능의 출처를 정리했다.
+코드 조사, 버그 수정, 기능 설계 등을 요청하면 기본 스킬 [`moonpa-mode`](plugins/mstack/skills/moonpa-mode/SKILL.md)가 자동으로 선택된다. 직접 실행하려면 Codex에서 `$`를 입력해 `mstack:moonpa-mode`를 선택하거나 Claude Code에서 `/mstack:moonpa-mode`를 입력한 뒤 요청을 적는다. `mstack:help`에서 `how`, `interrogate`, `sharpen`, `reflect`, `reframe`, `statechart`, 프로젝트 검증 스킬 생성과 PR 독립 검증을 직접 호출하는 방법을 볼 수 있다. [0.4.0의 pstack 반영 내역](docs/pstack-0.4.0.md)에 각 기능의 출처를 정리했다.
 
 세션에서 다시 적용할 교훈을 찾으려면 Codex에서 `$mstack:reflect`를 선택하거나 Claude Code에서 `/mstack:reflect`를 입력한다. `moonpa-mode`에서 `reflect`를 요청해도 [같은 절차](plugins/mstack/skills/mstack/upstream/pstack/skills/reflect/SKILL.md)를 실행한다. 현재 에이전트가 세션을 검토해 기존 스킬의 수정안을 내고, 승인을 받은 뒤 적용한다.
 
@@ -40,6 +40,20 @@ claude plugin update mstack@mstack
 ```
 
 설치나 업데이트를 마치면 새 세션을 시작한다. 첫 릴리스의 기능과 검증 범위는 [개발 개요](docs/00-brief.md)에 있다.
+
+## 자체 절차가 있는 프로젝트에서 쓰기
+
+mstack은 사용자와 저장소의 지침을 먼저 따른다. 그 프로젝트의 검증 도구, PR 절차, 승인 단계는 프로젝트 어댑터 파일 하나에 적는다. mstack은 저장소의 `.agents/mstack/project.md`를 먼저 찾고, 없으면 런타임 설정 디렉터리(Codex는 `~/.codex`, Claude Code는 `~/.claude`)의 `mstack/projects/<owner>/<repo>/project.md`를 찾는다. `<owner>/<repo>`는 `origin` 원격 주소에서 얻는다. 저장소에 넣을 수 없는 절차는 사용자 경로에 두고, 두 도구에서 모두 쓰려면 양쪽 설정 디렉터리에 둔다. 적을 수 있는 항목과 기본값은 [프로젝트 어댑터](plugins/mstack/skills/mstack/references/project-adapter.md)에 있다.
+
+Claude Code는 플러그인 폴더 밖의 파일을 읽을 때 권한을 확인한다. 어댑터를 사용자 경로에 두면 `~/.claude/mstack/` 읽기를 허용해 둔다. 읽지 못하면 mstack은 기본값으로 동작하고 승인 없이 push하지 않는다.
+
+어댑터가 있으면 `moonpa-mode`가 자동으로 선택되어도 그 프로젝트의 절차를 따르므로, 자동 선택을 끄는 기능은 따로 두지 않는다. 그래도 Claude Code에서 직접 호출할 때만 쓰려면 프로젝트의 `.claude/settings.local.json`에 아래 거부 규칙을 넣는다. `/mstack:moonpa-mode`로 직접 호출하는 것은 그대로 된다. 이 파일은 그 프로젝트의 내 설정이므로 프로젝트 커밋에 넣지 않는다. 직접 만들었다면 전역 gitignore나 `.git/info/exclude`에 추가한다. Codex에는 저장소별로 자동 선택만 끄는 설정이 없다.
+
+```json
+{ "permissions": { "deny": ["Skill(mstack:moonpa-mode)"] } }
+```
+
+회사 저장소처럼 여럿이 쓰는 저장소에서는 병합, 배포, 공유 브랜치 push처럼 되돌리기 어려운 작업을 런타임의 권한 설정에서도 막는다. mstack의 [외부 작업 단계](plugins/mstack/skills/mstack/references/external-actions.md)는 지침이고, 강제하는 것은 권한 설정과 샌드박스다.
 
 ## 로컬 개발
 

@@ -2,6 +2,8 @@
 
 **You own the design. Plan, review, verify.** Delegate implementation. Stay in the lead.
 
+In mstack, when the [project adapter](../../../../../references/project-adapter.md#slots) fills them, write the spec its Spec decision slot calls for before step 4, and verify in step 5 on the surface its Verification surface slot names.
+
 1. `how` over the affected subsystem.
 2. `architect` for parallel design exploration.
 3. Write the throughput checkpoint as four todo items. A dimension that genuinely does not apply (single file, no fan-out) keeps its item with `n/a: <reason>` rather than being dropped:

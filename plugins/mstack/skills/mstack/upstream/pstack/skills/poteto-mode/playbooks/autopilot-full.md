@@ -2,7 +2,7 @@
 
 **You own the verdicts, never the PRs. One owner carries each PR from build to merge, and nothing merges until your swarm, which never wrote the code, has proven the code that lands.**
 
-In mstack, use [independent PR verification](../../../../../references/pr-verification.md) for verification, readiness and revision checks. Apply the repository's external-change permissions to every write, including when this playbook is run by Autopilot-stack.
+In mstack, use [independent PR verification](../../../../../references/pr-verification.md) for verification, readiness and revision checks. Apply its [external action stages](../../../../../references/external-actions.md) to every write, including when this playbook is run by Autopilot-stack.
 
 A verdict covers one patch and green CI covers one head. Step 4 runs a full swarm once, and again only for a major change. The patch-id rule in `playbooks/shipping.md` can carry a lane's result, and every new head needs its own green CI.
 

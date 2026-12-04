@@ -13,8 +13,10 @@ Read `<pstack>/skills/<name>/SKILL.md` when the playbook calls another skill. Fo
 | `control-cli`, `control-ui` | Run the affected command or drive the real UI with the session’s browser tools and the repository’s verification workflow. |
 | `create-skill`, `.cursor/skills/` | Use Codex’s `skill-creator` and the repository’s `.agents/skills/` convention. |
 | `/loop` | Continue the requested iterations with the session’s available tools until the playbook’s stopping condition. Use a persistent automation only when the user requests one. |
-| PR operations | Use local git, `gh`, or the available GitHub tools under the repository’s authorization rules. |
+| PR operations | Use local git, `gh`, or the available GitHub tools. Apply the [external action stages](external-actions.md) to each push, PR write, and merge. |
 | Cursor-only Automations, Bugbot, cloud agents, or external model panels | Use an equivalent when the session provides one. If a step depends on an unavailable capability, record which step was skipped and what that leaves unverified. |
+
+When the [project adapter](project-adapter.md) fills a slot that covers one of these rows, such as Verification surface for `control-cli` and `control-ui` or Opening a PR for PR operations, the slot applies.
 
 ## Native roles
 
