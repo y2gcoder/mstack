@@ -49,7 +49,7 @@ ENTRY_REQUEST = (
 )
 MARKERS = {
     UPSTREAM_SHARPEN: "I want a deeper version of this task",
-    OWNED_EVAL: "**Define the comparison.**",
+    OWNED_EVAL: "**Frame and preregister.**",
     "mstack/references/codex.md": "# mstack in Codex",
     "mstack/references/claude-code.md": "# mstack in Claude Code",
 }
