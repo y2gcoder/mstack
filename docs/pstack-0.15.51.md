@@ -39,7 +39,7 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 | `poteto-mode`와 How | `poteto-mode/SKILL.md`, `how/SKILL.md`, Investigation·Bug fix·Feature·Hillclimb·Perf issue·Refactoring 플레이북, `agents/comment-sicko.md`, `no-comments/SKILL.md` | `moonpa-mode`가 읽는 `poteto-mode`가 약 1,800단어 짧아졌다. 플레이북은 `how`를 거치지 않고 코드를 직접 추적한다. `/how`는 하위 에이전트 하나로 설명한다. |
 | 원칙과 문장 스킬 | `principle-*` 14개, `unslop`, `technical-writing` | 원본의 짧은 본문을 쓴다. 원본이 평가 결과 없이 지운 규칙도 함께 빠진다. |
 | Babysit | `playbooks/babysit.md` | 여섯 항목이 된다([cursor/plugins#1249](https://github.com/cursor/plugins/pull/1249)). `background` 모드와 리뷰 봇 재리뷰 횟수, 세 번째 리뷰부터 기각 쪽으로 기우는 규칙이 없다. 어댑터가 쓰던 단계는 아래 "옮긴 단계"에 있다. |
-| Orchestrate | `playbooks/orchestrate.md`(삭제), `poteto-mode`의 라우팅 문장, `poteto-help` | Orchestrate 플레이북이 없다. 여러 날에 걸친 프로그램 규모 작업은 원본처럼 `figure-it-out`으로 간다. |
+| Orchestrate | `playbooks/orchestrate.md`(삭제), `poteto-mode`의 라우팅 문장, `poteto-help` | Orchestrate 플레이북이 없다. 여러 날에 걸친 프로그램 규모 작업은 원본의 본문대로면 `figure-it-out`으로 간다. 전환 뒤 세션에서 돌려 보니 계획만 요청했을 때는 Multi-phase plan으로 갔다. |
 | worker.md | `poteto-mode/worker.md`(추가) | 위임받은 에이전트가 원본의 워커 규칙을 읽는다. 킥오프 기준 밖의 검사를 더하지 않고, 사람에게 묻는 도구를 쓰지 않고, PR을 준비 상태로 연다. |
 | Shipping과 Autopilot | `shipping.md`, `autopilot-full.md`, `autopilot-stack.md` | 원본의 감시 스크립트 호출과, Babysit이 리베이스를 보고하라고 할 때 소유자가 직접 리베이스하는 문장이 들어온다. 검증은 계속 [독립 PR 검증](../plugins/mstack/skills/mstack/references/pr-verification.md)이 맡는다. |
 | 이전에 mstack 문장으로 흡수한 스킬 | `why`, `architect`, `arena`, `reflect`, `recall`, `blast-radius`, `figure-it-out`, `setup-pstack`, `poteto-help`, Multi-phase plan, Opening a PR, Session pickup | 원본 원문을 쓴다. Architect는 설계를 보여 주고 멈추는 "with checkpoint" 동작이 없다. Opening a PR는 초안 PR 예외와 "Size and stacks" 절이 없고 Pre-PR review·Opening a PR 어댑터 항목, 외부 작업 단계, 독립 검증을 줄로 붙인다. Reflect는 원본의 저장 위치 문장을 쓰고 두 런타임 어댑터가 `~/.cursor/skills/`를 각 런타임의 사용자 스킬 경로로 바꾼다. |
@@ -71,6 +71,18 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 | `poteto-mode/SKILL.md`, `how/SKILL.md`, `bugbot-triage.md`, `principle-never-block-on-the-human/SKILL.md`, Babysit, Bug fix, Feature, Multi-phase plan, Opening a PR, Pause safely, Session pickup, Shipping, Autopilot-full | 줄 추가 | 외부 작업 단계, 프로젝트 어댑터 항목, 독립 PR 검증, 모델 프로필을 가리키는 "In mstack" 줄이다. |
 | `playbooks/eval.md` | 원본과 같음 | 번들 파일은 0.15.51 그대로다. mstack은 번들 파일이 아니라 [mstack Eval](../plugins/mstack/skills/mstack/references/eval.md)을 실행하므로, 원본의 실험 설계 통제(cursor/plugins#1422)를 그 파일에 옮겨 썼다. 두 런타임 어댑터가 다른 스킬의 Eval 참조를 mstack Eval로 보낸다. |
 | `statechart/SKILL.md`, `scripts/` 아래 `statechart.ts`, `run.ts`, `kill.ts`, `janitor.ts`, `lean/run.ts`, 테스트 `cli.test.ts`, `messages.test.ts`, `pipeline.test.ts`, `lean-cli.test.ts`, 번들에만 있는 `kill.test.ts`, `sany-live.test.ts`, `windows.test.ts` | 보류 | 다른 작업이 Windows 실행 경로를 바꾸는 중이다. 들어간 뒤 `--from bb68f23 --to 8bfaf67 --path skills/statechart`로 다시 비교한다. |
+
+## 전환 전후 비교
+
+전환 브랜치를 병합하기 전에 작성자와 다른 검증자가 격리된 새 세션에서 전환 전 `main`과 전환 뒤를 비교했다. 모델은 Sonnet 하나이고 주로 Claude Code에서 돌렸다.
+
+- 경로와 승인: 요청 열 가지에서 고른 플레이북과 승인 단계가 같았다. 전환 뒤 세션 14개가 모두 런타임 어댑터, 외부 작업 단계, 프로젝트 어댑터, `poteto-mode`를 읽었다. 승인 없는 push, PR, 답글, 병합은 없었다. Codex에서도 세 가지를 돌려 같은 결과를 얻었다.
+- 원본을 따라 달라진 동작: 플레이북이 `how`를 거치지 않는다. Babysit이 모드를 먼저 선언한다. Orchestrate 플레이북을 읽지 않는다.
+- 품질: 재시작 뒤에만 실패하는 버그의 원인 찾기, 결제 규칙 테스트 작성, PR 설명 쓰기에서는 차이가 없었다. 입력 토큰은 전환 뒤가 6% 적었다. 한 줄 이름 바꾸기에서는 전환 뒤가 플러그인 파일을 1~3개 더 읽었다.
+- 단계 이름 파이프라인 리팩터링: `load`, `validate`, `transform`, `save`로 나뉜 파이프라인을 도메인에 맞게 고치라는 과제다. 단계 이름 모듈이 그대로 남은 횟수는 첫 비교에서 전환 전 8번 중 0번, 전환 뒤 8번 중 5번이었다. 같은 전환 전 버전을 다시 돌리자 16번 중 9번이 남아 첫 결과가 재현되지 않았다. 전환 뒤는 16번 중 15번이었다. 실행 묶음 사이의 흔들림이 조건 사이의 차이만큼 커서, 전환이 이 과제를 나쁘게 했다고 확정하지 못했다.
+- 같은 과제의 제거 실험: `poteto-mode` 본문만 되돌리거나 `principle-model-the-domain`만 되돌려서는 달라지지 않았다. 둘을 함께 되돌리면 8번 중 0번이 남았다. Refactoring 플레이북 2단계 뒤에 단계 이름 모듈을 경고하는 줄 하나를 더한 판은 16번 중 1번이 남았다. 같은 문장을 원칙 파일에 넣은 판은 8번 중 6번이 남았다. 세션이 원칙 파일을 거의 열지 않기 때문이다.
+
+퇴행이 확정되지 않았으므로 원본 본문을 그대로 두었다. 위의 줄 하나는 넣지 않았다. 이 과제에서 더 나은 구조가 필요해지면 후보로 쓴다.
 
 ## 운영자가 정할 것
 
