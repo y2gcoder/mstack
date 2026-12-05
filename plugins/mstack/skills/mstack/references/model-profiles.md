@@ -20,7 +20,7 @@ arena-runners inherit-parent inherit
 arena-runners sonnet medium
 ```
 
-`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer`, `how-explainer`, `hardest-tasks`, and `architect-runners`. How now runs one subagent on `judgment-prose`, hard implementation delegates use their stage's usual role, and Architect's Arena run uses `arena-runners`, so a saved row for any of them changes nothing, and [setup-mstack](../../setup-mstack/SKILL.md) can clear it. Report a malformed row or multiple rows for a single-value key when using that role. Treat the affected role as unset. A malformed row makes its whole list unset so a partial edit cannot silently change the panel size.
+`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer`, `how-explainer`, `hardest-tasks`, and `architect-runners`. How now runs one subagent on `judgment-prose`, hard implementation delegates use their stage's usual role, and Architect's Arena run uses `arena-runners`, so a saved row for any of them changes nothing, and [setup-mstack](../../setup-mstack/SKILL.md) lists such rows once under `show` and can clear them. Report a malformed row or multiple rows for a single-value key when using that role. Treat the affected role as unset. A malformed row makes its whole list unset so a partial edit cannot silently change the panel size.
 
 ## Roles
 
