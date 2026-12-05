@@ -113,7 +113,7 @@ try {
     throw new Error(`Cannot find the view file ${command.viewFile}.`);
 
   const { out } = command;
-  let entries: string[] | undefined;
+  let entries: string[] = [];
   let dest: string;
   try {
     entries = fs.readdirSync(out);
@@ -131,7 +131,7 @@ try {
       );
     dest = path.resolve(out);
   }
-  if (entries?.length)
+  if (entries.length)
     throw new Error(
       `${out} is not empty. It has ${entries.sort()[0]}. The command writes only to a new or empty folder. Pass --out with a new folder.`,
     );
@@ -142,7 +142,6 @@ try {
   const done = path.join(stage, "done");
   let tmp: string | undefined;
   let janitor: ChildProcess | undefined;
-  let janitorExit: Promise<boolean> | undefined;
   let exitCode: number;
   try {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
@@ -181,32 +180,26 @@ try {
         detached: true,
         stdio: ["ignore", "inherit", "inherit"],
         env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp },
-        windowsHide: true,
       },
     );
-    if (worker.pid !== undefined) {
-      const cleanup = spawn(
-        process.execPath,
-        [...runtime, path.join(import.meta.dirname, "janitor.ts"), String(worker.pid), stage, tmp],
-        { detached: true, stdio: ["pipe", "ignore", "ignore"], windowsHide: true },
-      );
-      cleanup.stdin.on("error", () => {});
-      janitor = cleanup;
-      janitorExit = new Promise<boolean>((resolve) => {
-        cleanup.once("error", () => resolve(false));
-        cleanup.once("exit", (code) => resolve(code === 0));
-      });
-    }
-    const exited = new Promise<number>((resolve, reject) => {
-      worker.once("error", reject);
-      worker.once("exit", (code) => resolve(code ?? 2));
-    });
+    janitor = spawn(
+      process.execPath,
+      [...runtime, path.join(import.meta.dirname, "janitor.ts"), String(worker.pid), stage, tmp],
+      { detached: true, stdio: ["pipe", "ignore", "ignore"] },
+    );
+    const toJanitor = janitor.stdin;
+    toJanitor?.on("error", () => {});
+    const exited = new Promise<number>((resolve) =>
+      worker.on("exit", (code) => {
+        toJanitor?.write("exited\n");
+        resolve(code ?? 2);
+      }),
+    );
     await Promise.race([stopped, exited]);
     const running = worker.exitCode === null && worker.signalCode === null;
-    if (worker.pid !== undefined && (running || process.platform !== "win32"))
-      await killGroup(worker.pid);
+    const groupOutlivesWorker = process.platform !== "win32";
+    if (worker.pid !== undefined && (running || groupOutlivesWorker)) await killGroup(worker.pid);
     const verdict = await exited;
-    janitor?.stdin?.write("stopped\n");
     if (stop) {
       console.error(`${stop} stopped the check, so the command wrote nothing.`);
       exitCode = 128 + os.constants.signals[stop];
@@ -216,8 +209,9 @@ try {
     } else if ((verdict === 0 || verdict === 1) && fs.existsSync(done)) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       try {
-        // MoveFileExW cannot replace an existing directory.
-        if (process.platform === "win32" && entries !== undefined) {
+        // MoveFileExW cannot replace an existing directory, so an empty --out folder is removed first.
+        // A folder that gained files while the check ran fails here with ENOTEMPTY and is reported below.
+        if (process.platform === "win32") {
           try {
             fs.rmdirSync(dest);
           } catch (error) {
@@ -237,11 +231,9 @@ try {
       exitCode = verdict;
     } else exitCode = 2;
   } finally {
-    janitor?.stdin?.end();
-    if (!(await janitorExit)) {
-      fs.rmSync(stage, { recursive: true, force: true, maxRetries: 5 });
-      if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
-    }
+    fs.rmSync(stage, { recursive: true, force: true });
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+    janitor?.kill("SIGKILL");
   }
   process.exit(exitCode);
 } catch (error) {
