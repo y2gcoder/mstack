@@ -167,9 +167,28 @@ suite() {
     chmod 000 "$users/example-org/example-service/project.md"
     out=$(run "$repo"); st=$?
     expect_eq 'unreadable adapter still exits 0' 0 "$st"
-    expect_has 'unreadable adapter is reported' 'exists but cannot be read' "$out"
+    expect_has 'unreadable adapter is reported' "$users/example-org/example-service/project.md exists but cannot be read" "$out"
+    expect_has 'unreadable adapter: report it and stop, as Lookup says' 'Report it and stop, because its slots may restrict what the defaults allow.' "$out"
+    expect_lacks 'unreadable adapter: not narrowed to external writes' 'before any external write' "$out"
     chmod 644 "$users/example-org/example-service/project.md"
   fi
+  rm -f "$users/example-org/example-service/project.md"
+
+  # --- a dangling symlink at the repository adapter path is an unreadable adapter, with no fallback ---
+  adapter_text example-org/example-service zebra-17 > "$users/example-org/example-service/project.md"
+  mkdir -p "$repo/.agents/mstack"
+  ln -s "$root/target-missing" "$repo/.agents/mstack/project.md"
+  out=$(run "$repo"); st=$?
+  expect_eq 'dangling repository adapter exits 0' 0 "$st"
+  expect_has 'dangling repository adapter is reported at the repository path' "$repo/.agents/mstack/project.md exists but cannot be read" "$out"
+  expect_has 'dangling repository adapter: report it and stop' 'Report it and stop, because its slots may restrict what the defaults allow.' "$out"
+  expect_lacks 'dangling repository adapter does not fall back to the user path' 'zebra-17' "$out"
+  rm -rf "$repo/.agents"
+  # and a dangling symlink at the user path, with no repository adapter
+  rm -f "$users/example-org/example-service/project.md"
+  ln -s "$root/target-missing" "$users/example-org/example-service/project.md"
+  out=$(run "$repo")
+  expect_has 'dangling user-path adapter is reported' "$users/example-org/example-service/project.md exists but cannot be read" "$out"
   rm -f "$users/example-org/example-service/project.md"
 
   # --- not a repository, empty or broken input ---

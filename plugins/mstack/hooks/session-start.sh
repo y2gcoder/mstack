@@ -31,8 +31,9 @@ case $slug in
 esac
 
 adapter=""
-if [ -e "$root/.agents/mstack/project.md" ]; then adapter="$root/.agents/mstack/project.md"
-elif [ -n "$slug" ] && [ -e "$cfgdir/mstack/projects/$slug/project.md" ]; then adapter="$cfgdir/mstack/projects/$slug/project.md"
+# -L as well as -e: a dangling symlink is an adapter that cannot be read, not a missing one.
+if [ -e "$root/.agents/mstack/project.md" ] || [ -L "$root/.agents/mstack/project.md" ]; then adapter="$root/.agents/mstack/project.md"
+elif [ -n "$slug" ] && { [ -e "$cfgdir/mstack/projects/$slug/project.md" ] || [ -L "$cfgdir/mstack/projects/$slug/project.md" ]; }; then adapter="$cfgdir/mstack/projects/$slug/project.md"
 fi
 
 cat <<'TEXT'
@@ -44,7 +45,7 @@ TEXT
 if [ -z "$adapter" ]; then
   printf '\nmstack project adapter: none for this repository (%s). Use the core defaults.\n' "${slug:-no usable origin remote}"
 elif [ ! -f "$adapter" ] || [ ! -r "$adapter" ]; then
-  printf '\nmstack project adapter: %s exists but cannot be read. Report it and stop before any external write, because its slots may restrict what the defaults allow.\n' "$adapter"
+  printf '\nmstack project adapter: %s exists but cannot be read. Report it and stop, because its slots may restrict what the defaults allow.\n' "$adapter"
 else
   printf '\nmstack project adapter in effect: %s\nApply its slots as the mstack project adapter reference describes. Its content follows.\n<project-adapter>\n' "$adapter"
   awk -v max=6000 -f "$here/utf8.awk" -f "$here/limit.awk" < "$adapter"
