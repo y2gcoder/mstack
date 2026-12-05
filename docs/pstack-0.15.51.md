@@ -92,7 +92,7 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 
 ## 운영자의 결정
 
-- **원본 orchestrate 플러그인.** 원본은 Orchestrate를 `pstack/` 밖의 `orchestrate/` 플러그인(1.1.0)으로 옮겼다. 명시적인 `/orchestrate <goal>`로만 실행하는 스킬이고, Cursor SDK로 Cursor 클라우드 에이전트 트리(계획자, 하위 계획자, 작업자, 검증자)를 띄운다. `CURSOR_API_KEY`가 필요하고 Slack 미러링은 선택이다. `bun`으로 도는 스크립트, 프롬프트, 스키마, 테스트가 함께 있다. 두 런타임에는 Cursor 클라우드 에이전트가 없어 그대로는 돌지 않는다. 운영자가 묶지 않기로 했다. Orca 오케스트레이션으로 대응할지는 별도로 검토한다.
+- **원본 orchestrate 플러그인.** 원본은 Orchestrate를 `pstack/` 밖의 `orchestrate/` 플러그인(1.1.0)으로 옮겼다. 명시적인 `/orchestrate <goal>`로만 실행하는 스킬이고, Cursor SDK로 Cursor 클라우드 에이전트 트리(계획자, 하위 계획자, 작업자, 검증자)를 띄운다. `CURSOR_API_KEY`가 필요하고 Slack 미러링은 선택이다. `bun`으로 도는 스크립트, 프롬프트, 스키마, 테스트가 함께 있다. 두 런타임에는 Cursor 클라우드 에이전트가 없어 그대로는 돌지 않는다. 운영자가 묶지 않기로 했다. 운영자가 `/orchestrate`나 Orca 작업자를 요청하고 Orca가 있으면 Orca 오케스트레이션으로 대응하고, 요청이 없거나 Orca가 없으면 지금처럼 간다([ADR-0005](adr/0005-orca-orchestration-for-orchestrate.md)).
 - **Statechart의 Windows 수명주기 구현.** 운영자가 원본 구현으로 바꾸기로 했고, 바꿨다. `statechart.ts`와 `janitor.ts`는 원본 #1292의 구현이다. 이미 있는 빈 `--out` 폴더를 다루는 `rmdir`만 `statechart.ts`에 남겼다. 이 변경은 병합 전에 PR의 `statechart-windows`가 통과해야 하고, 결과는 PR 본문이 적는다.
 - **은퇴한 모델 키.** 운영자가 정했다. 원본 `setup-pstack`이 은퇴시킨 `hardest tasks`와 `architect runners`에 대응하는 `hardest-tasks`와 `architect-runners`를 mstack도 은퇴시켰다. 저장된 두 행은 은퇴한 `how-explorer`·`how-explainer`처럼 무시하고 `setup-mstack clear`로 지울 수 있다. 어려운 구현 위임은 그 단계의 평소 역할을 쓰고, Architect가 Arena를 부르면 `arena-runners`를 쓴다. 번들 본문에 남은 "hardest tasks"는 원본 그대로 둔다.
 - **새 원본 버전.** 릴리스를 준비할 때마다 확인하기로 했다. 규칙은 `AGENTS.md`에 있다.
