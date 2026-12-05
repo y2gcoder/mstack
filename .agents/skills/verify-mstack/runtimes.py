@@ -15,11 +15,27 @@ TASK_TIMEOUT = 1500
 # Tools a task candidate gets. Reads are open, writes stay inside the project, and Bash is limited to
 # interpreters and read-only git, so a run cannot commit, push, or delete.
 TASK_TOOLS = "Read,Glob,Grep,Skill,Edit,Write,Agent,Bash"
-TASK_ALLOWED = ",".join((
-    "Read", "Glob", "Grep", "Skill", "Agent", "Edit(./**)", "Write(./**)", "Bash(python3:*)",
+TASK_BASH = (
+    "Bash(python3:*)",
     *(f"Bash(git {sub}:*)" for sub in ("status", "log", "diff", "show", "blame", "rev-parse", "branch", "remote")),
     *(f"Bash({tool}:*)" for tool in ("cat", "ls", "wc", "find", "grep", "head", "tail")),
-))
+)
+
+
+def task_allowed(room):
+    """The permission rules for a task candidate in project `room`.
+
+    Edit and Write name the project by absolute path, in both spellings macOS gives a temporary directory
+    (/private/var and /var). A relative `./**` follows the shell's current directory, so a candidate that ran
+    `cd` into its plugin lost the right to edit its own project.
+    """
+    text = str(room).rstrip("/")
+    forms = {text, text[len("/private"):] if text.startswith("/private/") else
+             "/private" + text if text.startswith(("/var/", "/tmp/")) else text}
+    writes = [f"{tool}(/{form}/**)" for form in sorted(forms) for tool in ("Edit", "Write")]
+    return ",".join(("Read", "Glob", "Grep", "Skill", "Agent", *writes, *TASK_BASH))
+
+
 UPSTREAM_SHARPEN = "mstack/upstream/pstack/skills/sharpen/SKILL.md"
 OWNED_EVAL = "mstack/references/eval.md"
 
@@ -236,7 +252,7 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         tools = "Read,Skill,Edit,Write" if project else "Read,Skill"
         allowed = "Read,Skill,Edit(./**),Write(./**)" if project else tools
         if task:
-            tools, allowed = TASK_TOOLS, TASK_ALLOWED
+            tools, allowed = TASK_TOOLS, task_allowed(room)
         args += ["--plugin-dir", str(plugin), "--tools", tools, "--allowedTools", allowed]
         if task:
             # Lets shell reads (ls, cat) reach the run's own plugin. Without it the runtime refuses any path

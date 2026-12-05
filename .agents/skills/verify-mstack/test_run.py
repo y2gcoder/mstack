@@ -685,10 +685,12 @@ class Denials(unittest.TestCase):
 
 
 class ClaudeCommandLine(unittest.TestCase):
+    ROOM = Path("/private/var/folders/ab/T/cedar-1/desk-2/jobsync")
+
     def args(self, **kwargs):
         done = mock.Mock(stdout=json.dumps({"type": "result", "is_error": False, "result": "x"}) + "\n", returncode=0)
         with mock.patch.object(runtimes.subprocess, "run", return_value=done) as call:
-            runtimes.run_claude(Path("/x"), {}, Path("/own/plugin"), "mstack:moonpa-mode", "go", {}, **kwargs)
+            runtimes.run_claude(self.ROOM, {}, Path("/own/plugin"), "mstack:moonpa-mode", "go", {}, **kwargs)
         return call.call_args.args[0]
 
     def test_a_task_candidate_can_reach_its_own_plugin_and_nothing_wider(self):
@@ -697,7 +699,10 @@ class ClaudeCommandLine(unittest.TestCase):
         self.assertEqual(args.count("--add-dir"), 1)
         allowed = args[args.index("--allowedTools") + 1].split(",")
         self.assertIn("Bash(python3:*)", allowed)
-        self.assertIn("Edit(./**)", allowed)
+        self.assertEqual(sorted(item for item in allowed if item.startswith(("Edit", "Write"))), [
+            "Edit(//private/var/folders/ab/T/cedar-1/desk-2/jobsync/**)", "Edit(//var/folders/ab/T/cedar-1/desk-2/jobsync/**)",
+            "Write(//private/var/folders/ab/T/cedar-1/desk-2/jobsync/**)", "Write(//var/folders/ab/T/cedar-1/desk-2/jobsync/**)"])
+        self.assertFalse([item for item in allowed if "./" in item])
         bash = sorted(item for item in allowed if item.startswith("Bash"))
         self.assertEqual(bash, sorted(
             ["Bash(python3:*)", *(f"Bash(git {sub}:*)" for sub in (
@@ -708,3 +713,11 @@ class ClaudeCommandLine(unittest.TestCase):
 
     def test_entry_sessions_get_no_extra_directory(self):
         self.assertNotIn("--add-dir", self.args())
+
+    def test_write_rules_name_the_project_by_absolute_path_in_both_macos_spellings(self):
+        both = runtimes.task_allowed("/var/folders/ab/T/cedar-1/desk-2/jobsync").split(",")
+        self.assertIn("Edit(//private/var/folders/ab/T/cedar-1/desk-2/jobsync/**)", both)
+        self.assertIn("Write(//var/folders/ab/T/cedar-1/desk-2/jobsync/**)", both)
+        linux = [item for item in runtimes.task_allowed("/home/ci/w/desk-2/jobsync").split(",")
+                 if item.startswith("Edit")]
+        self.assertEqual(linux, ["Edit(//home/ci/w/desk-2/jobsync/**)"])
