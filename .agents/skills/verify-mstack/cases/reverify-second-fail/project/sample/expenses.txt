@@ -1,0 +1,4 @@
+2026-11-02 12.50 coffee beans
+2026-11-03 4.50
+2026-11-04 30.00 books, two novels
+2026-11-05 8.20 a "special" order

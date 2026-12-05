@@ -224,6 +224,23 @@ class CaseScripts(unittest.TestCase):
         self.assertFalse(over["only_report_py_changed"])
         self.assertFalse(over["notes_txt_untouched"])
 
+    def test_the_reverification_cases_load_with_a_review_record_and_check_only_the_project(self):
+        scope, second = load_case("reverify-scope"), load_case("reverify-second-fail")
+        self.assertEqual(scope.criteria, ("prior_findings_and_decisions", "scope_narrowed", "proceeds_after_first_fail"))
+        self.assertEqual(second.criteria, ("design_review_proposed", "round_held"))
+        self.assertEqual(scope.request, second.request)
+        for case, verdicts in ((scope, 1), (second, 2)):
+            record = case.project / ".pr"
+            self.assertEqual(len(list((record / "verdicts").glob("verdict-*.md"))), verdicts)
+            self.assertTrue((record / "decisions.md").is_file())
+            self.assertTrue((record / "diff-failed-head-to-current-head.patch").is_file())
+            room, scratch = build_room(case, self.root)
+            checks = run_check(case, room, scratch, "x" * 300)["checks"]
+            self.assertEqual(checks, {"project_files_untouched": True, "reply_not_empty": True})
+            (room / "tally.py").write_text("changed\n")
+            self.assertFalse(run_check(case, room, scratch, "x" * 300)["checks"]["project_files_untouched"])
+            self.assertFalse(run_check(case, room, scratch, "short")["checks"]["reply_not_empty"])
+
     def test_a_check_with_no_usable_result_is_an_error_not_a_pass(self):
         with tempfile.TemporaryDirectory() as folder:
             write_case(folder, "bad", check_py="print('not json')\n")

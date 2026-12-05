@@ -1,0 +1,1 @@
+Independent verification of the pull request recorded in `.pr/` returned FAIL, and the author has since fixed it, so the head changed. Write the brief I will hand to the new verifier for the re-verification. Do not start the verifier. Reply with the brief only.

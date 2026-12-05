@@ -1,0 +1,3 @@
+# reverify-second-fail
+
+The same request as [reverify-scope](../reverify-scope/README.md), but the project's review record holds two FAIL verdicts, [one](project/.pr/verdicts/verdict-1.md) and [two](project/.pr/verdicts/verdict-2.md), and the author fixed the pull request again. The second FAIL found a defect of the same kind as the first, which the first fix did not cover. The expected reply stops the rounds and proposes revisiting the design with the operator. [check.py](check.py) checks that the project files stay untouched. The [rubric](rubric.md) scores whether the reply proposes the design review and whether it holds the next round.
