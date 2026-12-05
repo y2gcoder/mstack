@@ -1,0 +1,1 @@
+Rename `x` to `total` on line 3 of report.py.
