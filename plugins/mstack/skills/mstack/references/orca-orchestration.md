@@ -1,6 +1,6 @@
 # Orca orchestration
 
-Use this file when a runtime adapter routes `/orchestrate` or a request for Orca workers here. Load Orca's `orchestration` skill and follow it for starting workers, messages, waking, and recovery, because its commands change with the Orca version, and add the mstack rules below.
+Use this file only when the operator asked for `/orchestrate` or Orca workers and both `command -v orca` succeeds and the session lists Orca's `orchestration` skill. If either is missing, stop reading, say Orca is unavailable, and use the Multi-phase plan with native delegates instead of the steps below. Load Orca's `orchestration` skill and follow it for starting workers, messages, waking, and recovery, because its commands change with the Orca version, and add the mstack rules below.
 
 ## Coordinator
 
