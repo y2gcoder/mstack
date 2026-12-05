@@ -8,7 +8,7 @@
 
 위임 모델과 추론 강도를 확인하려면 Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack:setup-mstack`을 입력한다. `show`에서 역할과 현재 도구가 지원하는 모델·추론 조합을 확인한다. 지원되는 역할 설정이 하나도 없으면 역할과 패널별 추천, 프로젝트의 실제 사용 경로와 형식 검증 설정을 함께 확인한다. `apply recommended`로 비어 있는 역할에 추천을 한 번에 저장한다. 낮은 추론 강도를 원하면 `apply recommended medium` 또는 `apply recommended small`을 사용한다. `set <role> <model> <effort>`로 세부 역할을 설정한다. 역할이나 패널 설정을 `clear <role>`로 지우면 현재 세션의 모델과 추론 강도를 상속한다.
 
-`arena-runners`, `architect-runners`, `interrogate-reviewers`는 입력한 모델·추론 쌍 순서대로 한 명씩 위임한다. `arena-cross-judge-pool`은 같은 입력 형식으로 후보를 저장하고, 부모와 다른 모델 계열에서 판정자 한 명을 선택한다. 풀을 비워 두거나 적격 판정자를 찾지 못하면 교차 판정을 건너뛴다. Claude Code에서 두 후보를 설정하는 예는 `set arena-runners opus high sonnet medium`이다. `inherit-parent inherit` 쌍을 넣으면 그 후보가 세션 설정을 상속한다. [전체 역할 매핑과 상속 규칙](plugins/mstack/skills/mstack/references/model-profiles.md)에 런타임별 프로필 경로와 제약을 정리했다. 프로필은 플러그인 업데이트 후에도 유지된다.
+`arena-runners`, `interrogate-reviewers`는 입력한 모델·추론 쌍 순서대로 한 명씩 위임한다. `arena-cross-judge-pool`은 같은 입력 형식으로 후보를 저장하고, 부모와 다른 모델 계열에서 판정자 한 명을 선택한다. 풀을 비워 두거나 적격 판정자를 찾지 못하면 교차 판정을 건너뛴다. Claude Code에서 두 후보를 설정하는 예는 `set arena-runners opus high sonnet medium`이다. `inherit-parent inherit` 쌍을 넣으면 그 후보가 세션 설정을 상속한다. [전체 역할 매핑과 상속 규칙](plugins/mstack/skills/mstack/references/model-profiles.md)에 런타임별 프로필 경로와 제약을 정리했다. 프로필은 플러그인 업데이트 후에도 유지된다.
 
 에이전트 동작에 영향을 주는 스킬이나 프롬프트 변경은 Codex의 `$mstack:eval` 또는 Claude Code의 `/mstack:eval`로 평가한다. [Eval 플레이북](plugins/mstack/skills/mstack/references/eval.md)은 새 세션 실행, 실행 기록 확인, 블라인드 비교 절차를 정한다.
 
