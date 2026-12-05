@@ -57,8 +57,13 @@ def prefix_pattern(paths):
     return re.compile("(?:" + "|".join(re.escape(form) for form in forms) + r")(?![\w-])") if forms else None
 
 
-def name_pattern(paths):
-    names = sorted({Path(path).name for path in paths if Path(path).name})
+def name_pattern(paths, common=()):
+    """Match a path's last component alone, so a relative path still gives it away.
+
+    Skips names the run itself uses (the project's directory is named the same in every run).
+    """
+    skip = {Path(path).name for path in common}
+    names = sorted({Path(path).name for path in paths if Path(path).name} - skip)
     return re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(name) for name in names) + r")(?![\w-])") if names else None
 
 
@@ -100,7 +105,7 @@ def audit(trace, scope):
         "harness": scope.harness, "mstack-checkout": scope.checkouts,
     }
     prefixes = {category: prefix_pattern(paths) for category, paths in groups.items() if paths}
-    names = {category: name_pattern(groups[category]) for category in ("other-revision", "other-run")
+    names = {category: name_pattern(groups[category], scope.own) for category in ("other-revision", "other-run")
              if groups[category]}
     forbidden = {category: [form for path in groups[category] for form in path_forms(path)] for category in groups}
     plugin_forms = [form for path in scope.plugins for form in path_forms(path)]

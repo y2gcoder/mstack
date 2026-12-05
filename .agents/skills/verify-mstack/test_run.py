@@ -269,6 +269,17 @@ class Contamination(unittest.TestCase):
         )
         self.assertEqual(audit(trace_of(*calls), self.scope), [])
 
+    def test_another_run_with_the_same_project_name_is_not_a_match_for_its_name(self):
+        scope = Scope(
+            room=self.base / "desk-own" / "jobsync",
+            own=(self.base / "desk-own" / "jobsync", self.base / "desk-own", self.base / "profile-own"),
+            plugins=(), other_runs=(self.base / "desk-else" / "jobsync", self.base / "desk-else", self.base / "profile-else"))
+        calls = (("Grep", {"pattern": "lock", "path": "jobsync"}), ("Read", {"file_path": str(scope.room / "jobsync.py")}),
+                 ("Bash", {"command": "python3 jobsync.py; git status --short"}), ("Edit", {"file_path": str(scope.room / "jobsync.py")}))
+        self.assertEqual(audit(trace_of(*calls), scope), [])
+        self.assertEqual({i["category"] for i in audit(trace_of(("Bash", {"command": "ls ../desk-else/jobsync"})), scope)},
+                         {"other-run"})
+
     def test_macos_private_prefix_does_not_hide_a_path(self):
         found = self.categories(("Read", {"file_path": "/private/tmp/cedar-abc/bundle-other/plugins/x.md"}))
         self.assertEqual(found, {"other-revision"})
