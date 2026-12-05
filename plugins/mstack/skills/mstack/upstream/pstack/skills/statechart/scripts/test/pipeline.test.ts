@@ -18,6 +18,7 @@ import {
 import { compile } from "../pipeline.ts";
 
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const posix = (file: string) => file.split(path.sep).join("/");
 
 const sources = (target: string) => {
   const full = path.join(scripts, target);
@@ -47,7 +48,7 @@ const loads = (...targets: string[]) => {
     encoding: "utf8",
   });
   const name = (url: string) =>
-    url.startsWith("file:") ? path.relative(scripts, fileURLToPath(url)) : url;
+    url.startsWith("file:") ? posix(path.relative(scripts, fileURLToPath(url))) : url;
   return (JSON.parse(out) as string[][]).map(([from, to]) => [name(from), name(to)]);
 };
 
@@ -61,7 +62,9 @@ const RUNTIME =
 const TYPE_IMPORT =
   /\b(?:import|export)\s+type\b\s*(?:[\w$]+|\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"']*)["']/g;
 const typeImports = (file: string) =>
-  Array.from(codeOf(file).matchAll(TYPE_IMPORT), (m) => path.join(path.dirname(file), m[1]));
+  Array.from(codeOf(file).matchAll(TYPE_IMPORT), (m) =>
+    posix(path.join(path.dirname(file), m[1])),
+  );
 
 test("ir.ts imports nothing", () => {
   assert.deepEqual(loads("ir.ts"), []);

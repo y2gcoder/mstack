@@ -14,7 +14,7 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 
 결과는 캐시 아래 `reports/<from>..<to>/`에 쓰인다.
 
-새 기준과 비교하면 `mstack-edit` 25개와 `bundle-only` 5개가 나온다. `mstack-edit` 가운데 13개는 "from에 줄만 더함"이다. 나머지 12개는 아래 편차 1개와 Statechart 11개다. `bundle-only` 5개는 모두 Statechart 테스트와 그 보조 파일이다. `--path skills/statechart`로 보면 `mstack-edit` 11개와 `bundle-only` 5개다.
+새 기준과 비교하면 `mstack-edit` 26개와 `bundle-only` 5개가 나온다. `mstack-edit` 가운데 13개는 "from에 줄만 더함"이다. 나머지 13개는 아래 편차 1개와 Statechart 12개다. `bundle-only` 5개는 모두 Statechart 테스트와 그 보조 파일이다. `--path skills/statechart`로 보면 `mstack-edit` 12개와 `bundle-only` 5개다.
 
 이전 기준(`bb68f23`)부터 비교한 분류는 다음과 같다. "선택 흡수 후"는 #52, "전환 전"은 이 전환을 시작한 브랜치의 상태다.
 
@@ -22,13 +22,13 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `same-as-from` | 48 | 46 | 24 | 2 | 1 |
 | `diverged-annotation` | 7 | 6 | 3 | 1 | 0 |
-| `diverged` | 25 | 26 | 29 | 21 | 20 |
+| `diverged` | 25 | 26 | 29 | 21 | 21 |
 | `added-missing` | 2 | 1 | 1 | 0 | 0 |
 | `deleted-present` | 3 | 3 | 1 | 0 | 0 |
-| `same-as-to` | 100 | 103 | 125 | 158 | 161 |
+| `same-as-to` | 100 | 103 | 125 | 158 | 160 |
 | `deleted-absent` | 21 | 21 | 23 | 24 | 24 |
 
-이 비교에서 원본에 줄만 더한 0.15.51 파일은 `diverged`로 나온다. 분류가 `from`을 기준으로 줄 추가 여부를 보기 때문이다. 정리 후 `diverged` 20개는 그런 파일 10개와 Statechart 10개다. `same-as-from` 1개는 `poteto-agent.md`다. "전환 후" 열은 병합된 `main`(`66474ff`)을 다시 돌려 고쳤다. 앞서 적은 값은 `diverged` 18, `same-as-to` 161이었다.
+이 비교에서 원본에 줄만 더한 0.15.51 파일은 `diverged`로 나온다. 분류가 `from`을 기준으로 줄 추가 여부를 보기 때문이다. 정리 후 `diverged` 21개는 그런 파일 10개와 Statechart 11개다. `same-as-from` 1개는 `poteto-agent.md`다. "전환 후" 열은 병합된 `main`(`66474ff`)을 다시 돌려 고쳤다. 앞서 적은 값은 `diverged` 18, `same-as-to` 161이었다.
 
 ## 가져온 것
 
@@ -44,7 +44,7 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 | Shipping과 Autopilot | `shipping.md`, `autopilot-full.md`, `autopilot-stack.md` | 원본의 감시 스크립트 호출과, Babysit이 리베이스를 보고하라고 할 때 소유자가 직접 리베이스하는 문장이 들어온다. 검증은 계속 [독립 PR 검증](../plugins/mstack/skills/mstack/references/pr-verification.md)이 맡는다. |
 | 이전에 mstack 문장으로 흡수한 스킬 | `why`, `architect`, `arena`, `reflect`, `recall`, `blast-radius`, `figure-it-out`, `setup-pstack`, `poteto-help`, Multi-phase plan, Opening a PR, Session pickup | 원본 원문을 쓴다. Architect는 설계를 보여 주고 멈추는 "with checkpoint" 동작이 없다. Opening a PR는 초안 PR 예외와 "Size and stacks" 절이 없고 Pre-PR review·Opening a PR 어댑터 항목, 외부 작업 단계, 독립 검증을 줄로 붙인다. Reflect는 원본의 저장 위치 문장을 쓰고 두 런타임 어댑터가 `~/.cursor/skills/`를 각 런타임의 사용자 스킬 경로로 바꾼다. |
 | Cursor 모델 라우팅과 속도 문구 | `swarm`, `show-me-your-work`, `automate-me`, Autonomous run·Runtime forensics·Trace forensics·Worktree cleanup 플레이북, `docs/harness/claude-code.md` | 원본의 Cursor 모델 이름이 들어오지만 [모델 프로필](../plugins/mstack/skills/mstack/references/model-profiles.md)이 그보다 우선해 위임 모델은 같다. "다른 회사 모델" 검토는 두 런타임 어댑터의 새 행이 다른 모델 계열로 바꾼다. |
-| Statechart | `SKILL.md`, `scripts/test/pipeline.test.ts`, `scripts/test/messages.test.ts`, `scripts/run.ts`, `scripts/statechart.ts`, `scripts/test/cli.test.ts`의 일부 | `SKILL.md`가 원본 0.15.51 문장이다. TLA+ 안내가 짧아지고 Windows 실행 줄이 원본 것이다. mstack이 더했던 `TLA2TOOLS`와 `JAVA` 안내, Lean의 Windows 실행 줄, Windows `Ctrl+C` 줄은 없다. TLC를 띄우는 JVM에 모든 플랫폼에서 `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`이 붙고, 작업자의 임시 폴더 환경 변수 `TEMP`와 `TMP`도 모든 플랫폼에서 지정한다. 테스트에는 Lean 모듈이 `node:` 모듈을 읽지 않는지 보는 5개와 원본의 CRLF 테스트가 들어온다. |
+| Statechart | `SKILL.md`, `scripts/test/messages.test.ts`, `scripts/test/pipeline.test.ts`(경로 구분자만 고쳐서), `scripts/run.ts`, `scripts/statechart.ts`, `scripts/test/cli.test.ts`의 일부 | `SKILL.md`가 원본 0.15.51 문장이다. TLA+ 안내가 짧아지고 Windows 실행 줄이 원본 것이다. mstack이 더했던 `TLA2TOOLS`와 `JAVA` 안내, Lean의 Windows 실행 줄, Windows `Ctrl+C` 줄은 없다. TLC를 띄우는 JVM에 모든 플랫폼에서 `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`이 붙고, 작업자의 임시 폴더 환경 변수 `TEMP`와 `TMP`도 모든 플랫폼에서 지정한다. 테스트에는 Lean 모듈이 `node:` 모듈을 읽지 않는지 보는 5개와 원본의 CRLF 테스트가 들어온다. |
 | 원본 사용자 문서와 Cursor 전용 파일 | 원본 `README.md`, `docs/guide/` 9개, `automations/benny/` 4개 | mstack의 작업 흐름은 읽지 않는다. 다음 비교를 줄이려고 원본과 맞춘다. |
 | 버전 표기 | `plugin.json`, `.cursor-plugin/plugin.json` | 0.15.51이다. |
 
@@ -75,7 +75,7 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 | `statechart/scripts/lean/run.ts` | 편차(결함 수정 2곳) | 하나는 재생한 Lean 사실의 대상 이름 비교다. 원본은 짧은 이름이 같으면 받아서 `Other.main`을 요청해도 `Clean.main`의 재생을 받는다. mstack은 정확한 이름이나 네임스페이스 접미사만 받는다. 실제 추출과 `SKILL.md`의 `THEOREM` 규칙이 그렇다(#16). 근거는 `lean CLI rejects replay facts from a different theorem namespace`이고 원본 판에서는 실패한다. 다른 하나는 중단 시 `killGroup`으로 자식 프로세스 그룹을 끝내고 그러려고 `detached`로 띄우는 것이다. 원본은 직접 자식에게만 `SIGKILL`을 보낸다(#48). 근거는 `windows.test.ts`의 `aborting Lean extraction stops its child processes`이고 원본 판에서는 실패한다. |
 | `statechart/scripts/run.ts` | 편차(ANSI 밖 경로) | Windows의 Java는 명령줄을 ANSI 코드 페이지로 읽어서 한글 같은 문자가 든 경로가 물음표로 도착한다. 원본 `check()`는 절대 경로를 넘긴다. mstack은 그런 경로에서 스펙 모듈과 jar를 작업 폴더에 복사하고 상대 이름을 넘긴다. 근거는 `corpus.test.ts`의 `check() in a folder whose name is not ASCII` 두 개와 `windows-e2e.ps1`의 ANSI 밖 폴더 확인이다(#51). 원본 줄에 더한 `-Dfile.encoding=UTF-8`(Windows에서만, #48)은 `windows-e2e.ps1`의 한글 TEMP와 TLC 출력 인코딩 확인이 Java 17과 25로 지킨다(#51). 나머지 차이였던 `windowsHide` 순서, `stdout.encoding` 인자, SANY 오류 줄 모양은 원본으로 맞췄다. |
 | `statechart/scripts/statechart.ts`, `janitor.ts` | 편차(Windows 수명주기, 운영자가 정할 것) | 원본과 다르게 둔 것은 네 가지다. 이미 있는 빈 `--out` 폴더 위로 이름 바꾸기 전에 `rmdir`한다(`MoveFileExW`는 폴더를 덮어쓰지 못한다). 정리 담당이 임시 폴더를 지우고 `rmSync`를 다시 시도한다. 작업자와 정리 담당의 콘솔 창을 숨긴다. 작업자가 뜨지 못한 경우를 처리한다(#48). 원본 #1292의 같은 기능 구현과 같은 줄에서 갈린다. macOS에서는 두 구현이 `windows.test.ts`, `cli.test.ts`, `lean-cli.test.ts`에서 같은 결과를 내서 로컬 테스트로는 가를 수 없다. 가르는 것은 Windows 러너의 `statechart-windows` 종단 간 확인 13개(#51)다. 원본 구현으로 바꾸려면 그 워크플로로 먼저 확인해야 한다. |
-| `statechart/scripts/test/` 아래 `corpus.test.ts`, `cli.test.ts`, `lean-cli.test.ts`, `lean-render.test.ts`, `render.test.ts`, `tlc-out.test.ts` | 편차(Windows 러너용 테스트 조정) | Windows에서 실행되지 않는 테스트(셸 스크립트로 만든 녹화·재생 하네스, `sh` 런처, 가짜 `lean`, `child.kill` 신호)는 이유를 남기고 건너뛴다. `npm`은 셸로 실행하고, 임시 폴더 테스트는 JVM의 `hsperfdata_*`를 무시한다(#51). `cli.test.ts`에는 원본의 CRLF 테스트를 그대로 두고, 모든 줄 끝과 `.dot`를 CRLF로 바꾸는 테스트와 `TwoPhase` 메시지 끝 CRLF 테스트를 더했다(#22). `lean-cli.test.ts`의 네임스페이스 테스트는 위 `lean/run.ts` 행의 근거다. |
+| `statechart/scripts/test/` 아래 `corpus.test.ts`, `cli.test.ts`, `lean-cli.test.ts`, `lean-render.test.ts`, `render.test.ts`, `tlc-out.test.ts`, `pipeline.test.ts` | 편차(Windows 러너용 테스트 조정) | Windows에서 실행되지 않는 테스트(셸 스크립트로 만든 녹화·재생 하네스, `sh` 런처, 가짜 `lean`, `child.kill` 신호)는 이유를 남기고 건너뛴다. `npm`은 셸로 실행하고, 임시 폴더 테스트는 JVM의 `hsperfdata_*`를 무시한다(#51). `cli.test.ts`에는 원본의 CRLF 테스트를 그대로 두고, 모든 줄 끝과 `.dot`를 CRLF로 바꾸는 테스트와 `TwoPhase` 메시지 끝 CRLF 테스트를 더했다(#22). `lean-cli.test.ts`의 네임스페이스 테스트는 위 `lean/run.ts` 행의 근거다. `pipeline.test.ts`는 원본 테스트가 파일 경로를 `/`로 가정해서 Windows에서 실패하므로(`lean\passes\budget.ts imports lean\ir.ts`) 비교 전에 `path.sep`을 `/`로 바꾸는 `posix()`를 `loads`의 이름과 `typeImports`에 씌웠다. 검사 내용은 그대로다. |
 | `statechart/scripts/test/`의 `kill.test.ts`, `sany-live.test.ts`, `windows.test.ts`, `posix.ts`, `windows-e2e.ps1` | 번들에만 있음 | `kill.test.ts`, `sany-live.test.ts`, `windows.test.ts`는 #48이, `posix.ts`와 `windows-e2e.ps1`은 #51이 더했다. 위 편차의 근거다. |
 
 ## 전환 전후 비교
