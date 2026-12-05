@@ -1,0 +1,243 @@
+#!/bin/sh
+# Test for session-start.sh: synthetic SessionStart payloads against scratch
+# repositories and an isolated HOME and config directory. Nothing here touches
+# the real HOME, a real remote, or the network. The suite runs once under each
+# shell it finds (sh, dash, bash) so a bashism shows up as a failure.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(mktemp -d)
+trap 'chmod -R u+rwx "$root" 2>/dev/null; rm -rf "$root"' EXIT
+root=$(CDPATH= cd -- "$root" && pwd -P)
+
+export HOME="$root/home" CLAUDE_CONFIG_DIR="$root/home/.claude"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+unset MSTACK_CONTEXT
+mkdir -p "$HOME"
+users="$CLAUDE_CONFIG_DIR/mstack/projects"
+
+pass=0
+fail=0
+ok() { pass=$((pass + 1)); }
+bad() { fail=$((fail + 1)); printf 'FAIL  [%s] %s\n        %s\n' "$sh_under_test" "$1" "$2"; }
+expect_has() { case $3 in *"$2"*) ok ;; *) bad "$1" "want [$2] in: $(printf '%s' "$3" | head -c 600)" ;; esac; }
+expect_lacks() { case $3 in *"$2"*) bad "$1" "did not want [$2] in: $(printf '%s' "$3" | head -c 600)" ;; *) ok ;; esac; }
+expect_eq() { if [ "$2" = "$3" ]; then ok; else bad "$1" "want [$2], got [$3]"; fi; }
+expect_absent() { if [ -e "$2" ]; then bad "$1" "$2 exists"; else ok; fi; }
+# expect_utf8 <name> <file>: the file decodes as strict UTF-8. macOS iconv rejects valid files, so use python3 -I.
+expect_utf8() {
+  if ! command -v python3 >/dev/null 2>&1; then return 0; fi
+  if python3 -I -c 'import sys; open(sys.argv[1], "rb").read().decode("utf-8")' "$2" 2>/dev/null; then ok; else bad "$1" 'not valid UTF-8'; fi
+}
+
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+payload_for() { printf '{"session_id":"s1","cwd":"%s","hook_event_name":"SessionStart","source":"startup"}' "$(esc "$1")"; }
+# run <dir>: the hook with that cwd in its payload, from an unrelated working directory.
+run() { (cd "$root" && printf '%s' "$(payload_for "$1")" | "$sh_under_test" "$here/session-start.sh"); }
+
+# mkrepo <dir> [origin-url]
+mkrepo() {
+  mkdir -p "$1"
+  git -C "$1" init -q -b main
+  if [ -n "${2:-}" ]; then git -C "$1" remote add origin "$2"; fi
+}
+adapter_text() { printf '# Adapter for %s\n\n## Approval stages\n\n- Pushing my own work branch: Proceed.\n\n## Shipping and merge\n\nThe operator merges. Confirm the `%s / required` check.\n' "$1" "$2"; }
+
+suite() {
+  cwd_before=$(pwd)
+
+  # --- the limits, with or without an adapter ---
+  repo="$root/work-arbitrary-name"
+  rm -rf "$repo" "$users"
+  mkrepo "$repo" https://github.com/example-org/example-service.git
+  out=$(run "$repo"); st=$?
+  expect_eq 'exit status 0' 0 "$st"
+  expect_has 'limit: external writes after approval' "Push, open or change a PR, update a ticket, send a message, or comment where others see it only after the operator approves" "$out"
+  expect_has 'limit: hard to reverse only on request' 'Merge, force-push anything but your own work branch with `--force-with-lease`, push a shared branch, deploy, release, or delete remote data only when the operator explicitly asks' "$out"
+  expect_has 'limit: autonomy grants nothing' '"Be fully autonomous" and "don'"'"'t stop" keep you working. They do not grant either permission.' "$out"
+  expect_has 'no adapter says so and names the project' 'project adapter: none for this repository (example-org/example-service)' "$out"
+  expect_lacks 'nothing about a gate' 'hook asks' "$out"
+  expect_lacks 'nothing about an allow list' 'allows without a request' "$out"
+
+  # --- user-path adapter ---
+  mkdir -p "$users/example-org/example-service"
+  adapter_text example-org/example-service zebra-17 > "$users/example-org/example-service/project.md"
+  out=$(run "$repo")
+  expect_has 'user-path adapter is in effect' "project adapter in effect: $users/example-org/example-service/project.md" "$out"
+  expect_has 'user-path adapter content is carried' 'zebra-17 / required' "$out"
+  expect_has 'user-path adapter is fenced' '<project-adapter>' "$out"
+
+  # --- repository adapter wins ---
+  mkdir -p "$repo/.agents/mstack"
+  adapter_text example-org/example-service repo-file-9 > "$repo/.agents/mstack/project.md"
+  out=$(run "$repo")
+  expect_has 'repository adapter is in effect' "project adapter in effect: $repo/.agents/mstack/project.md" "$out"
+  expect_has 'repository adapter content is carried' 'repo-file-9 / required' "$out"
+  expect_lacks 'user-path adapter is ignored when both exist' 'zebra-17' "$out"
+  rm -rf "$repo/.agents"
+
+  # --- a subdirectory of the repository ---
+  mkdir -p "$repo/sub/dir"
+  out=$(run "$repo/sub/dir")
+  expect_has 'cwd in a subdirectory finds the same adapter' 'zebra-17 / required' "$out"
+
+  # --- the origin URL forms of project-adapter.md ---
+  for u in https://github.com/example-org/example-service.git \
+           https://github.com/example-org/example-service \
+           https://github.com/example-org/example-service/ \
+           https://user:tok@github.com/example-org/example-service.git \
+           git@github.com:example-org/example-service.git \
+           github.com:example-org/example-service \
+           ssh://git@github.com:2222/example-org/example-service.git; do
+    git -C "$repo" remote set-url origin "$u"
+    out=$(run "$repo")
+    expect_has "origin $u" 'zebra-17 / required' "$out"
+  done
+
+  # --- no origin, one component, three components, escapes, local paths: no user-path adapter ---
+  git -C "$repo" remote remove origin
+  out=$(run "$repo")
+  expect_has 'no origin: no adapter and says why' 'none for this repository (no usable origin remote)' "$out"
+  expect_lacks 'no origin: user-path adapter not read' 'zebra-17' "$out"
+  git -C "$repo" remote add origin https://github.com/example-org/example-service.git
+  for u in https://github.com/example-service.git git@github.com:example-service.git \
+           https://github.com/example-org/sub/example-service.git \
+           https://github.com/example-org/../example-org/example-service.git \
+           https://github.com/../example-service.git \
+           https://github.com/./example-service.git \
+           https://github.com//example-service.git \
+           file:///example-org/example-service.git \
+           /srv/example-org/example-service.git ../example-org/example-service.git; do
+    git -C "$repo" remote set-url origin "$u"
+    out=$(run "$repo")
+    expect_has "origin $u names no project" 'none for this repository' "$out"
+    expect_lacks "origin $u reads no adapter" 'zebra-17' "$out"
+  done
+  # A URL with a traversal must not reach an adapter that sits where the traversal points.
+  mkdir -p "$users/escape"
+  adapter_text escape escape-adapter > "$users/escape/project.md"
+  git -C "$repo" remote set-url origin 'https://github.com/../escape.git'
+  out=$(run "$repo")
+  expect_lacks 'traversal does not reach a file outside projects/<owner>/<repo>' 'escape-adapter' "$out"
+  rm -rf "$users/escape"
+  git -C "$repo" remote set-url origin https://github.com/example-org/example-service.git
+
+  # --- length limit: a long Korean adapter is cut on a character boundary ---
+  {
+    printf '# Adapter for example-org/example-service\n\n## Shipping and merge\n\n'
+    i=0
+    while [ "$i" -lt 400 ]; do printf '운영자가 병합한다. 병합 전에 필수 점검이 통과했는지 확인한다. 줄 %s\n' "$i"; i=$((i + 1)); done
+  } > "$users/example-org/example-service/project.md"
+  out=$(run "$repo")
+  expect_has 'long adapter is marked truncated' '[truncated; read the rest from the path above]' "$out"
+  expect_has 'long adapter keeps the closing fence' '</project-adapter>' "$out"
+  body=$(printf '%s\n' "$out" | awk '/^<project-adapter>$/{f=1; next} /^<\/project-adapter>$/{f=0} f')
+  n=$(printf '%s' "$body" | wc -c | tr -d ' ')
+  [ "$n" -le 6100 ] && ok || bad 'long adapter body stays near the cap' "bytes: $n"
+  printf '%s' "$out" > "$root/long.out"
+  expect_utf8 'long adapter output is valid UTF-8' "$root/long.out"
+  # Every cut position inside a 3-byte character gives whole characters only.
+  k=0
+  while [ "$k" -lt 3 ]; do
+    {
+      printf '# Adapter\n\n'
+      j=0; while [ "$j" -lt "$k" ]; do printf 'a'; j=$((j + 1)); done
+      j=0; while [ "$j" -lt 2500 ]; do printf '한'; j=$((j + 1)); done
+    } > "$users/example-org/example-service/project.md"
+    out=$(run "$repo")
+    printf '%s' "$out" > "$root/cut.out"
+    expect_utf8 "cut at offset $k is valid UTF-8" "$root/cut.out"
+    k=$((k + 1))
+  done
+  # An adapter of exactly 6000 bytes is complete, one byte more is truncated.
+  { printf '# A\n'; awk 'BEGIN { for (i = 0; i < 5996; i++) printf "x" }'; } > "$users/example-org/example-service/project.md"
+  out=$(run "$repo")
+  expect_lacks '6000 bytes is not truncated' '[truncated' "$out"
+  { printf '# A\n'; awk 'BEGIN { for (i = 0; i < 5997; i++) printf "x" }'; } > "$users/example-org/example-service/project.md"
+  out=$(run "$repo")
+  expect_has '6001 bytes is truncated' '[truncated' "$out"
+  # Invalid UTF-8 in the file never reaches the context.
+  printf '# A\n\200\377 bad bytes\n' > "$users/example-org/example-service/project.md"
+  out=$(run "$repo")
+  printf '%s' "$out" > "$root/bad.out"
+  expect_utf8 'invalid bytes in the adapter are scrubbed' "$root/bad.out"
+  rm -f "$users/example-org/example-service/project.md"
+
+  # --- an adapter that exists but cannot be read ---
+  if [ "$(id -u)" != 0 ]; then
+    adapter_text example-org/example-service zebra-17 > "$users/example-org/example-service/project.md"
+    chmod 000 "$users/example-org/example-service/project.md"
+    out=$(run "$repo"); st=$?
+    expect_eq 'unreadable adapter still exits 0' 0 "$st"
+    expect_has 'unreadable adapter is reported' 'exists but cannot be read' "$out"
+    chmod 644 "$users/example-org/example-service/project.md"
+  fi
+  rm -f "$users/example-org/example-service/project.md"
+
+  # --- not a repository, empty or broken input ---
+  plain="$root/not-a-repo"
+  mkdir -p "$plain"
+  out=$(run "$plain"); st=$?
+  expect_eq 'outside a repository exits 0' 0 "$st"
+  expect_eq 'outside a repository prints nothing' '' "$out"
+  out=$(cd "$repo" && printf '' | "$sh_under_test" "$here/session-start.sh"); st=$?
+  expect_eq 'empty payload exits 0' 0 "$st"
+  expect_has 'empty payload falls back to the working directory' 'mstack external writes' "$out"
+  out=$(cd "$repo" && printf '{"cwd": broken' | "$sh_under_test" "$here/session-start.sh"); st=$?
+  expect_eq 'broken payload exits 0' 0 "$st"
+  expect_has 'broken payload falls back to the working directory' 'mstack external writes' "$out"
+  out=$(cd "$root" && printf '{"cwd":"/nonexistent/dir/for/test"}' | "$sh_under_test" "$here/session-start.sh"); st=$?
+  expect_eq 'missing cwd exits 0' 0 "$st"
+  expect_eq 'missing cwd prints nothing' '' "$out"
+  out=$(MSTACK_CONTEXT=off run "$repo")
+  expect_eq 'MSTACK_CONTEXT=off prints nothing' '' "$out"
+  out=$(cd "$repo" && printf '%s' "$(payload_for "$repo")" | PATH="$root/empty-path" "$sh_under_test" "$here/session-start.sh" 2>/dev/null); st=$?
+  expect_eq 'no git or awk exits 0' 0 "$st"
+  expect_eq 'no git or awk prints nothing' '' "$out"
+  # \u escapes in cwd decode to UTF-8.
+  uni="$root/한글-repo"
+  mkrepo "$uni" https://github.com/example-org/example-service.git
+  out=$(cd "$root" && printf '{"cwd":"%s/\\ud55c\\uae00-repo"}' "$root" | "$sh_under_test" "$here/session-start.sh")
+  expect_has 'cwd with \u escapes resolves' 'mstack external writes' "$out"
+
+  # --- nothing in a path or URL is executed ---
+  rm -f "$root"/marker*
+  odd="$root/we;ird \$(touch $root/marker1) \`touch $root/marker2\` 'q\"uote' &touch marker7 d"
+  mkrepo "$odd" 'https://github.com/example-org/$(touch '"$root"'/marker3)'
+  out=$(run "$odd")
+  expect_has 'special characters in cwd: context still produced' 'mstack external writes' "$out"
+  expect_has 'special characters in the URL name no project' 'none for this repository' "$out"
+  mkdir -p "$odd/.agents/mstack"
+  adapter_text example-org/example-service odd-path-adapter > "$odd/.agents/mstack/project.md"
+  out=$(run "$odd")
+  expect_has 'special characters in the adapter path: adapter carried' 'odd-path-adapter / required' "$out"
+  expect_has 'special characters in the adapter path: path shown' "$odd/.agents/mstack/project.md" "$out"
+  for u in 'https://github.com/example-org/x;touch$IFS'"$root"'/marker4' \
+           'https://github.com/`touch '"$root"'/marker5`/x' \
+           "git@github.com:example-org/'\$(touch $root/marker6)'.git" \
+           'https://github.com/example org/example-service.git' \
+           'https://github.com/example-org/example-service";touch '"$root"'/marker8;".git'; do
+    git -C "$odd" remote set-url origin "$u"
+    out=$(run "$odd")
+    expect_has 'hostile origin URL names no project' 'odd-path-adapter / required' "$out"
+  done
+  # And with a user-path adapter at the literal injected location, nothing is read or run.
+  rm -rf "$odd/.agents"
+  git -C "$odd" remote set-url origin 'https://github.com/example-org/x;touch$IFS'"$root"'/marker4'
+  out=$(run "$odd")
+  expect_has 'hostile URL without a repository adapter: none' 'none for this repository' "$out"
+  for m in marker1 marker2 marker3 marker4 marker5 marker6 marker7 marker8; do expect_absent "no command ran ($m)" "$root/$m"; done
+  expect_absent 'no command ran in the working directory' "$root/marker"
+  rm -rf "$odd" "$uni"
+  cd "$cwd_before" || exit 1
+}
+
+mkdir -p "$root/empty-path"
+ran=0
+for s in sh dash bash; do
+  p=$(command -v "$s" 2>/dev/null) || continue
+  sh_under_test=$p
+  ran=$((ran + 1))
+  suite
+done
+[ "$ran" -gt 0 ] || { echo 'no shell found'; exit 1; }
+printf 'session-start: %s passed, %s failed (shells run: %s)\n' "$pass" "$fail" "$ran"
+[ "$fail" -eq 0 ]

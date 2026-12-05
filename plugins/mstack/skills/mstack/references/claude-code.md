@@ -18,6 +18,8 @@ Where a playbook names a tool from the source platform, use the row below. A bun
 | A cloud-agent URL in Session pickup | Claude Code cannot open it. Ask for the pushed branch or the transcript. |
 | Benny, `make-bot-ui` | Not available. Both run on Cursor Automations, Benny as Slack-triggered routines and `make-bot-ui` as a webhook routine created with `update_state`, and mstack has no counterpart. |
 
+When the session context already holds a `<project-adapter>` block from the plugin's session-start hook, use it as the adapter and read the file only for a part it marks as truncated.
+
 Follow the repository’s actual verification surface and use its configured Orca workflow when applicable. Continue supported steps when an integration has no counterpart and report which check or operation could not be completed. Apply the [external action stages](external-actions.md) to pushes, PR operations, MCP writes, and every other external write. When the [project adapter](project-adapter.md) fills a slot for this work, such as Verification surface for CLI and browser checks, Pre-PR review for `deslop`, or Opening a PR for PR operations, the slot applies.
 
 ## Delegation settings
