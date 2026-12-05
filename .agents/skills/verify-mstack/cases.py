@@ -191,7 +191,12 @@ def build_room(case, parent):
 
 
 def run_check(case, room, scratch, final_text):
-    """Run the case's check on a finished project. Returns {"checks": {name: bool}, "notes": [...]}."""
+    """Run the case's check on a finished project. Returns {"checks": {name: bool}, "notes": [...]}.
+
+    The check may execute the code the candidate wrote or changed (stale-lock's runs the project's own
+    program and tests). `-I` and the narrow environment keep the harness's state out of it, not the
+    filesystem: it runs with the permissions of the user who started the runner.
+    """
     reply = scratch / "reply.txt"
     reply.write_text(final_text)
     try:

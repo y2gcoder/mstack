@@ -12,8 +12,14 @@ from time import monotonic
 
 TIMEOUT = 240
 TASK_TIMEOUT = 1500
-# Tools a task candidate gets. Reads are open, writes stay inside the project, and Bash is limited to
-# interpreters and read-only git, so a run cannot commit, push, or delete.
+# Tools a task candidate gets. Reads are open. Edit and Write are limited by permission rule to the project,
+# and Bash to the commands below, so the candidate cannot commit, push, or delete with them.
+#
+# These rules are an allowlist, not a filesystem boundary. `python3` is allowed, and the code a candidate
+# writes with it runs as the user who started the runner, with that user's permissions. It can read, write
+# and delete anywhere that user can, and reach the network. The same holds for `check.py`, which runs the
+# project the candidate changed. Run this harness only on cases you trust and on scratch projects. Isolating
+# the candidate in a sandbox is separate follow-up work and is not done here.
 TASK_TOOLS = "Read,Glob,Grep,Skill,Edit,Write,Agent,Bash"
 TASK_BASH = (
     "Bash(python3:*)",
@@ -256,7 +262,8 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         args += ["--plugin-dir", str(plugin), "--tools", tools, "--allowedTools", allowed]
         if task:
             # Lets shell reads (ls, cat) reach the run's own plugin. Without it the runtime refuses any path
-            # outside the project. Edit and Write stay limited to ./** and the plugin must stay unchanged.
+            # outside the project. Edit and Write name the project by absolute path (see task_allowed) and not
+            # the plugin, which must stay unchanged.
             args += ["--add-dir", str(plugin)]
     else:
         args += ["--tools", ""]
