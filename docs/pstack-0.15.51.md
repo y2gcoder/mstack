@@ -14,7 +14,7 @@ mise run upstream:diff -- --from bb68f23 --to 8bfaf67 --path skills/statechart  
 
 결과는 캐시 아래 `reports/<from>..<to>/`에 쓰인다.
 
-새 기준과 비교하면 `mstack-edit` 25개와 `bundle-only` 5개가 나온다. `mstack-edit` 가운데 13개는 "from에 줄만 더함"이다. 나머지 12개는 아래 편차 1개와 Statechart 11개다. `bundle-only` 5개는 모두 Statechart 테스트와 그 보조 파일이다. `--path skills/statechart`로 보면 `mstack-edit` 11개와 `bundle-only` 5개다.
+새 기준과 비교하면 `mstack-edit` 25개와 `bundle-only` 5개가 나온다. `mstack-edit` 가운데 14개는 "from에 줄만 더함"이다. `statechart.ts`가 그 하나다. 나머지 11개는 아래 편차 1개와 Statechart 10개다. `bundle-only` 5개는 모두 Statechart 테스트와 그 보조 파일이다. `--path skills/statechart`로 보면 `mstack-edit` 11개와 `bundle-only` 5개다.
 
 이전 기준(`bb68f23`)부터 비교한 분류는 다음과 같다. "선택 흡수 후"는 #52, "전환 전"은 이 전환을 시작한 브랜치의 상태다.
 
