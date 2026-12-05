@@ -11,7 +11,7 @@
 
 ## 변경 흐름
 
-- 골격과 설계 변경은 로컬 main에 커밋한다. 원격에서 CI가 통과하면 브랜치와 PR로 변경하고 squash로 병합한다.
+- 골격과 설계 변경은 로컬 main에 커밋한다. 원격에서 CI가 통과하면 브랜치와 PR로 변경한다. 병합은 "외부 변경"을 따른다.
 - 브랜치와 작업 공간은 Orca 워크트리로 만든다. Claude Code 서브에이전트 격리 워크트리는 그 세션 안에서 PR로 내거나 지운다.
 - 커밋은 lefthook 훅(gitleaks)을 통과시켜서 한다.
 - 작업 보고(한 일, 검증, 남은 일)는 PR 본문에 쓴다.
@@ -40,4 +40,18 @@
 
 ## 외부 변경
 
-- push, PR 생성, 외부 게시는 사용자 전역 지침을 따른다.
+운영자가 에이전트에게 위임한 범위다. 위임 범위를 바꾸는 변경은 운영자가 직접 병합한다.
+
+- 에이전트는 자기 작업 브랜치를 묻지 않고 push하고 PR을 연다. rebase한 자기 작업 브랜치는 `--force-with-lease`로 push한다.
+- 에이전트는 다음을 모두 만족하는 자기 PR을 묻지 않고 squash로 병합한다.
+  - 작성자와 다른 검증자가 그 head 커밋에 `PASS`나 `PASS+NOTES`를 냈다.
+  - 필수 CI가 통과했다.
+  - `gh pr merge --squash --match-head-commit <검증한 SHA>`로 병합한다.
+- 다음을 건드리는 PR은 에이전트가 병합하지 않고 병합 준비를 보고한다. 운영자가 병합한다.
+  - `AGENTS.md`의 이 절(위임 범위)
+  - `plugins/mstack/hooks/`
+  - `plugins/mstack/skills/mstack/references/external-actions.md`
+  - `.github/workflows/`
+- 릴리스(`gh release create`, 태그 push), force-push(`--force-with-lease` 없는 것과 자기 것이 아닌 브랜치), `main` 직접 push, 원격 브랜치와 데이터 삭제는 위임하지 않는다. 운영자가 그 작업을 요청할 때만 한다. 단, 병합된 자기 PR의 작업 브랜치 삭제는 병합에 포함한다.
+- 이슈는 묻지 않고 만들고 자기 이슈에 진행 상황을 댓글로 남긴다. 그 밖에 다른 사람에게 보이는 쓰기는 사용자 전역 지침을 따른다.
+- 그 밖의 외부 변경은 사용자 전역 지침을 따른다.
