@@ -682,3 +682,29 @@ class Denials(unittest.TestCase):
         self.assertTrue(any("head-claude-stale-lock: every Bash call was denied (1 of 1)" in n for n in summary["notes"]))
         self.assertIn("!! ALL BASH CALLS DENIED in head-claude-stale-lock", text)
         self.assertEqual(code, 0)
+
+
+class ClaudeCommandLine(unittest.TestCase):
+    def args(self, **kwargs):
+        done = mock.Mock(stdout=json.dumps({"type": "result", "is_error": False, "result": "x"}) + "\n", returncode=0)
+        with mock.patch.object(runtimes.subprocess, "run", return_value=done) as call:
+            runtimes.run_claude(Path("/x"), {}, Path("/own/plugin"), "mstack:moonpa-mode", "go", {}, **kwargs)
+        return call.call_args.args[0]
+
+    def test_a_task_candidate_can_reach_its_own_plugin_and_nothing_wider(self):
+        args = self.args(task=True)
+        self.assertEqual(args[args.index("--add-dir") + 1], "/own/plugin")
+        self.assertEqual(args.count("--add-dir"), 1)
+        allowed = args[args.index("--allowedTools") + 1].split(",")
+        self.assertIn("Bash(python3:*)", allowed)
+        self.assertIn("Edit(./**)", allowed)
+        bash = sorted(item for item in allowed if item.startswith("Bash"))
+        self.assertEqual(bash, sorted(
+            ["Bash(python3:*)", *(f"Bash(git {sub}:*)" for sub in (
+                "status", "log", "diff", "show", "blame", "rev-parse", "branch", "remote")),
+             *(f"Bash({tool}:*)" for tool in ("cat", "ls", "wc", "find", "grep", "head", "tail"))]))
+        for banned in ("rm", "mv", "sh", "bash", "eval", "curl", "git commit", "git push"):
+            self.assertNotIn(f"Bash({banned}:*)", allowed)
+
+    def test_entry_sessions_get_no_extra_directory(self):
+        self.assertNotIn("--add-dir", self.args())

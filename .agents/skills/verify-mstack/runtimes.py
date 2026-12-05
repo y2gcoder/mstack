@@ -238,6 +238,10 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         if task:
             tools, allowed = TASK_TOOLS, TASK_ALLOWED
         args += ["--plugin-dir", str(plugin), "--tools", tools, "--allowedTools", allowed]
+        if task:
+            # Lets shell reads (ls, cat) reach the run's own plugin. Without it the runtime refuses any path
+            # outside the project. Edit and Write stay limited to ./** and the plugin must stay unchanged.
+            args += ["--add-dir", str(plugin)]
     else:
         args += ["--tools", ""]
     if schema:
