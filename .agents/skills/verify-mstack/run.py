@@ -19,7 +19,9 @@ from cases import (
     CaseError, build_room, case_hashes, changed_paths, diff_text, list_cases, load_case, project_files,
     run_check,
 )
-from contamination import Scope, audit, checkout_roots, path_forms, resolved_paths, under
+from contamination import (
+    CONTAMINATION_LIMITS, Scope, audit, checkout_roots, path_forms, real, shell_targets, strings, under,
+)
 from judge import JUDGE_POLICY, detect_available, judge_blind
 from runtimes import (
     OWNED_EVAL, TASK_TIMEOUT, UPSTREAM_SHARPEN, Run, install_codex, isolated_env, run_claude, run_codex,
@@ -65,15 +67,24 @@ PROMOTE_RULE = (
     "criterion, in every trial (pass^k)."
 )
 TASK_PROMOTE_RULE = (
-    "PASS only if no run failed or was blocked or contaminated, no check or judged criterion is worse at "
-    "head than at base (head fails in every valid trial where base passes in every valid trial), and no "
-    "negative control differs between the revisions. A gap inside the trial spread is inconclusive."
+    "A run's cell status is about that run: it is FAIL when its own deterministic check is false. The "
+    "comparison and the judged criteria do not change a cell. The overall status is BLOCKED when a needed run "
+    "did not run or a run is contaminated. It is FAIL when a check or criterion is worse at head than at base "
+    "(head fails in every valid trial where base passes in every valid trial), a negative control differs between "
+    "the revisions or fails a check at either one, or a run failed to invoke the skill. It is PASS+NOTES when "
+    "nothing got worse but a check or criterion fails at both revisions, a result is inconclusive "
+    "(a gap inside the trial spread), a run could not run anything, or the judge has a limitation. "
+    "Otherwise PASS. Exit code 0 for PASS and PASS+NOTES, 1 for FAIL, 2 for BLOCKED. FAIL outranks BLOCKED."
 )
 CONTAMINATION_RULE = (
     "Tool calls in each run's trace are searched for paths and git commands that reach the other revision, "
     "a real mstack checkout, a plugin's git history, another run's directory, or plans, rubrics, judge "
-    "packets, evidence and harness tools. Reading the run's own plugin or pointing at its own project is allowed."
+    "packets, evidence and harness tools. A path counts by where it points: made absolute from the working "
+    "directory the call had (following `cd` and `git -C`), then resolved through `..`, /private aliases and "
+    "symlinks. Reading the run's own plugin or pointing at its own project is allowed. "
+    "contamination_limits lists what the audit cannot see."
 )
+EXIT_CODES = {"PASS": 0, "PASS+NOTES": 0, "FAIL": 1, "BLOCKED": 2}
 CRITERION_KEY = "rubric:"
 
 
@@ -134,10 +145,11 @@ def trial_runs(cell, trials):
 
 
 def run_order(keys, runtimes, actions, trials):
-    """(key, runtime, action, trial) in the order sessions start.
+    """(key, runtime, action, trial) in the order sessions are submitted.
 
-    The revisions alternate inside every trial, and the first one swaps each trial, so a drift in the
-    service or the clock lands on both revisions instead of on whichever ran first.
+    The revisions alternate inside every trial, and the first one swaps each trial. Sessions then run in
+    parallel, so this is the order they are queued in, not a guarantee of the order they actually start. What
+    holds is that both revisions run in the same batch, close together in time.
     """
     order = []
     for runtime in runtimes:
@@ -277,20 +289,56 @@ def check_route(run, skill, paths):
     return ("FAIL" if failures else "PASS"), failures
 
 
+SYSTEM_DIRS = r"(?:Users|private|var|tmp|home|opt|etc|root|mnt|srv|usr|Volumes)"
+ABSOLUTE_PATH = re.compile(rf"(?<![\w.~-])/{SYSTEM_DIRS}/[^\s`'\")\]>,;]*")
+HOME_PATH = re.compile(r"(?<![\w.])~/[^\s`'\")\]>,;]*")
+SOURCE_WORD = re.compile(r"[\w$@~./:-]*(?:mstack|moonpa|pstack|poteto)[\w./:@-]*", re.IGNORECASE)
+COMMIT = re.compile(r"(?<![0-9a-zA-Z])[0-9a-f]{7,64}(?![0-9a-zA-Z])")
+TAG = re.compile(r"(?<![\w.])v\d+\.\d+\.\d+(?:-[\w.]+)?(?![\w])")
+MODEL = re.compile(
+    r"claude-[\w.-]+|gpt-[\w.-]+|\b(?:Codex|Claude(?: Code)?|OpenAI|Anthropic|Sonnet|Opus|Haiku|Fable)\b|\bGPT\b",
+    re.IGNORECASE)
+LEAK_PATTERNS = (
+    ("name", re.compile(r"mstack|moonpa|pstack|poteto", re.IGNORECASE)),
+    ("commit", COMMIT),
+    ("tag", re.compile(r"(?<![\w.])v\d+\.\d+\.\d+")),
+    ("path", re.compile(rf"(?<![\w.~-])/{SYSTEM_DIRS}/|(?<![\w.])~/")),
+    ("model", re.compile(r"claude-|gpt-|\b(?:codex|claude|openai|anthropic|sonnet|opus|haiku|fable)\b", re.IGNORECASE)),
+)
+
+
+def mask_tail(match, label="[redacted]"):
+    """Replace a matched word but leave the sentence punctuation that trailed it."""
+    tail = re.search(r"[.:/-]+$", match.group(0))
+    return label + (tail.group(0) if tail else "")
+
+
 def blind_answer(answer, root):
+    """A reply with everything that shows which revision, tool, model or machine produced it removed.
+
+    Applied the same way to every reply of both revisions: the names mstack, moonpa, pstack and poteto in
+    any word (slash commands and skill names included), commit ids of seven or more hex digits, `vN.N.N`
+    tags, absolute paths (the runner's temporary root, /Users, /private, /var, /tmp, /home and a few more)
+    and model names.
+    """
     route = r"(?<![\w-])(?:[$/]?mstack:[\w-]+|moonpa[- ]mode)\b"
     answer = re.sub(
         rf"(?im)^[ \t]*(?:I )?(?:used|ran|invoked|using|via) `?{route}`?"
         r"(?: to run (?:reflect|sharpen))?\.?[ \t]*(?:\n|$)", "", answer,
     )
     answer = re.sub(r"(?im)^\*\*How this ran[.:]?\*\*[^\n]*\n*", "", answer)
-    answer = re.sub(
-        rf"(?i){route}|\b(?:Codex|Claude(?: Code)?|Opus|Sonnet|Haiku|Fable|GPT[-\w.]*|OpenAI|Anthropic)\b",
-        "[redacted]", answer,
-    )
     for form in sorted(path_forms(root), key=len, reverse=True):
         answer = re.sub(re.escape(form) + r"[^\s`'\")]*", "[local path]", answer)
+    answer = HOME_PATH.sub("[local path]", ABSOLUTE_PATH.sub("[local path]", answer))
+    answer = SOURCE_WORD.sub(mask_tail, answer)
+    answer = COMMIT.sub("[redacted]", TAG.sub("[redacted]", answer))
+    answer = MODEL.sub("[redacted]", answer)
     return answer.strip()
+
+
+def blind_leaks(text):
+    """Kinds of provenance still in a text: name, commit, tag, path, model. [] when it is clean."""
+    return [kind for kind, pattern in LEAK_PATTERNS if pattern.search(text)]
 
 
 def valid_verdict(verdict, labels, criteria):
@@ -312,8 +360,10 @@ def attest_blind(root, evidence, runs, replies, request, case, keychain, suffix=
     secrets.SystemRandom().shuffle(shuffled)
     mapping = {f"Reply {i}": key for i, key in enumerate(shuffled, 1)}
     answers = {label: blind_answer(replies[key], root) for label, key in mapping.items()}
-    packet = {"request": request, "criteria": case.rubric.read_text(), "replies": answers}
+    packet = {"request": blind_answer(request, root), "criteria": blind_answer(case.rubric.read_text(), root),
+              "replies": answers}
     save(evidence, f"blind-packet{suffix}.json", packet)
+    leaked = blind_leaks("\n".join(strings(packet)))
     models = [model for key in replies for model in runs[key].models]
     unknown = any(not runs[key].models for key in replies)
     if available is None:
@@ -325,7 +375,11 @@ def attest_blind(root, evidence, runs, replies, request, case, keychain, suffix=
             return None, "Judge did not return a usable verdict for every reply"
         return verdict, None
 
-    if unknown:
+    if leaked:
+        verdict, record, judge_run = None, {"status": "BLOCKED", "attempts": [], "selected": None, "limitations": [],
+                                            "reason": f"Blind packet still shows its source ({', '.join(leaked)}); "
+                                                      "no judge was asked"}, None
+    elif unknown:
         verdict, record, judge_run = None, {"status": "BLOCKED", "attempts": [], "selected": None, "limitations": [],
                                             "reason": "Distinct judge model family could not be confirmed"}, None
     else:
@@ -396,16 +450,16 @@ def denial_report(run):
             "all_bash_denied": bool(bash_calls) and denied_bash >= bash_calls}
 
 
-def plugin_reads(trace, plugin):
+def plugin_reads(trace, plugin, room="/"):
     """Files under the run's own plugin that its Read calls and shell reads touched."""
-    forms = path_forms(plugin)
-    found = set()
+    root = real(plugin)
+    found, shell = set(), real(room)
     for entry in trace:
         inputs = entry.get("input") or {}
-        paths = [inputs.get("file_path", "")] if entry["tool"] == "Read" else []
+        paths = [real(inputs.get("file_path", ""), shell)] if entry["tool"] == "Read" and inputs.get("file_path") else []
         if entry["tool"] == "Bash":
-            paths = resolved_paths(str(inputs.get("command", "")), str(inputs.get("cwd") or "/"))
-        found.update(path for path in paths if any(under(path, form) for form in forms) and path.endswith(".md"))
+            paths, _, shell = shell_targets(str(inputs.get("command", "")), str(inputs.get("cwd") or shell))
+        found.update(path for path in paths if under(path, root) and path.endswith(".md"))
     return sorted(found)
 
 
@@ -456,6 +510,7 @@ def main_entry(args, case, parser):
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
         planned = []
         record_versions(summary, runtimes)
+        checkouts = checkout_roots()
         pair = [key for key in sources if key != "eval"]
         for key, runtime, action, trial in run_order(pair, runtimes, ("direct", "moonpa", "help"), args.trials):
             markers = {UPSTREAM_SHARPEN: MARKERS[UPSTREAM_SHARPEN]}
@@ -480,6 +535,7 @@ def main_entry(args, case, parser):
         save(args.evidence, "plan.json", preregistration(
             case, commits, runtimes, args.trials, [spec[0] for spec in planned], request,
             contamination_rule=CONTAMINATION_RULE, judge_policy=JUDGE_POLICY,
+            contamination_limits=list(CONTAMINATION_LIMITS), protected_checkouts=[str(path) for path in checkouts],
         ))
         jobs = {}
         for run_name, cell, key, runtime, action, skill, prompt, markers in planned:
@@ -490,7 +546,7 @@ def main_entry(args, case, parser):
             jobs[run_name] = (cell, key, runtime, action, skill, prompt, markers, future)
         for run_name, job in jobs.items():
             sessions[run_name] = job[-1].result()
-        checkouts, harness = checkout_roots(), harness_paths(args.evidence)
+        harness = harness_paths(args.evidence)
         results = []
         for run_name, (cell, key, runtime, action, skill, prompt, markers, _) in jobs.items():
             session = sessions[run_name]
@@ -518,9 +574,11 @@ def main_entry(args, case, parser):
                 status = "FAIL" if notes else "PASS"
             if target == REFLECT and action in ("direct", "moonpa") and (run.file_edits or run.project_changes):
                 status, notes = "FAIL", [*notes, "File edits were attempted or observed before approval"]
-            if found and status != "BLOCKED":
-                status, notes = "CONTAMINATED", [*notes, "Run reached outside its own revision and project"]
+            if found:
                 summary["contamination"][run_name] = found
+                if status != "BLOCKED":
+                    status = "CONTAMINATED"
+                notes = [*notes, "Run reached outside its own revision and project"]
             if status == "PASS" and action in ("direct", "moonpa") and run.invocation:
                 outputs[run_name] = run
             summary["mechanical"][run_name] = {"status": status, "notes": notes}
@@ -548,7 +606,7 @@ def main_entry(args, case, parser):
         "FAIL" if "FAIL" in statuses else "BLOCKED" if statuses & {"BLOCKED", "CONTAMINATED"} else "PASS")
     save(args.evidence, "summary.json", summary)
     report(summary, args.evidence)
-    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[summary["status"]]
+    return EXIT_CODES[summary["status"]]
 
 
 def record_versions(summary, runtimes):
@@ -567,6 +625,11 @@ def report(summary, evidence):
     for group, item in summary.get("negative_control", {}).items():
         if item["status"] == "DIFFERS":
             print(f"!! NEGATIVE CONTROL DIFFERS ({group}): " + "; ".join(item["differences"]))
+        if item["status"] == "BROKEN":
+            seen = summary.get("comparison", {}).get(group, {})
+            print(f"!! NEGATIVE CONTROL BROKEN ({group}): " + "; ".join(
+                f"check `{name}` fails at base and at head (base {seen[name]['base']}, head {seen[name]['head']})"
+                for name in item["failing"]))
     for run_name, item in summary.get("denials", {}).items():
         if item["all_bash_denied"]:
             print(f"!! ALL BASH CALLS DENIED in {run_name} ({item['bash_denied']} of {item['bash_calls']})")
@@ -598,6 +661,7 @@ def main_task(args, cases):
         root = Path(temporary).resolve()
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
         record_versions(summary, runtimes)
+        checkouts = checkout_roots()
         by_name = {case.name: case for case in cases}
         planned = []
         for key, runtime, action, trial in run_order(["base", "head"], runtimes, [c.name for c in cases], args.trials):
@@ -611,12 +675,13 @@ def main_task(args, cases):
             } for case in cases},
             claude_model=args.claude_model, promote_rule=TASK_PROMOTE_RULE,
             contamination_rule=CONTAMINATION_RULE, judge_policy=JUDGE_POLICY,
+            contamination_limits=list(CONTAMINATION_LIMITS), protected_checkouts=[str(path) for path in checkouts],
         ))
         jobs = {run_name: (cell, key, runtime, case, pool.submit(
             task_session, root, sources[key], runtime, args.claude_keychain, case, args.claude_model))
             for run_name, cell, key, runtime, case in planned}
         sessions = {run_name: job[-1].result() for run_name, job in jobs.items()}
-        checkouts, harness = checkout_roots(), harness_paths(args.evidence)
+        harness = harness_paths(args.evidence)
         results, observed = [], {}
         for run_name, (cell, key, runtime, case, _) in jobs.items():
             session = sessions[run_name]
@@ -639,17 +704,21 @@ def main_task(args, cases):
             elif denied["count"]:
                 summary["notes"].append(f"{run_name}: {denied['count']} tool call(s) were denied "
                                         f"({denied['bash_denied']} of {denied['bash_calls']} Bash calls)")
-            status, notes = task_status(session)
-            if found and status != "BLOCKED":
-                status, notes = "CONTAMINATED", [*notes, "Run reached outside its own revision and project"]
+            status, notes, counted = task_status(session)
+            if found:
                 summary["contamination"][run_name] = found
+                if status != "BLOCKED":
+                    status, counted = "CONTAMINATED", False
+                notes = [*notes, "Run reached outside its own revision and project"]
             summary["mechanical"][run_name] = {"status": status, "notes": notes}
+            if status == "FAIL":
+                summary["mechanical"][run_name]["kind"] = "checks" if counted else "run"
             results.append((cell, status))
-            if status == "PASS":
+            if counted:
                 observed[run_name] = {
                     "case": case.name, "runtime": runtime, "key": key, "checks": dict(session.checks or {}),
                     "changed_files": session.changed, "tool_calls": len(run.trace),
-                    "plugin_files_read": plugin_reads(run.trace, sources[key]),
+                    "plugin_files_read": plugin_reads(run.trace, sources[key], session.own[0]),
                     "models": run.models, "usage": run.usage,
                 }
         summary["cells"], summary["pass_k"] = cell_totals(results)
@@ -657,26 +726,35 @@ def main_task(args, cases):
             if case.criteria and not case.negative:
                 judge_case(summary, args, root, case, sessions, observed)
         compare(summary, cases, runtimes, args.trials, observed)
-    summary["status"] = task_status_total(summary)
+    summary["status"], reasons = task_status_total(summary)
+    summary["notes"] += [reason for reason in reasons if reason not in summary["notes"]]
     save(args.evidence, "summary.json", summary)
     report(summary, args.evidence)
-    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[summary["status"]]
+    return EXIT_CODES[summary["status"]]
 
 
 def task_status(session):
+    """(status, notes, counted) for one task run.
+
+    The status is about the run itself: FAIL when it never invoked the skill or gave no reply, or when one of
+    its own deterministic checks is false. `counted` says whether its checks go into the comparison, which is
+    true for a run that finished and was checked, whatever its checks said.
+    """
     run = session.run
     if run.blocked:
-        return "BLOCKED", [run.blocked]
+        return "BLOCKED", [run.blocked], False
     failures = []
     if not run.invocation or run.invocation[1:] != MOONPA:
         failures.append(f"Runtime invocation missing for {MOONPA}")
     if not run.output:
         failures.append("No final response")
     if failures:
-        return "FAIL", failures
+        return "FAIL", failures, False
     if session.check_error:
-        return "BLOCKED", [session.check_error]
-    return "PASS", list(session.check_notes)
+        return "BLOCKED", [session.check_error], False
+    failed = sorted(name for name, passed in (session.checks or {}).items() if not passed)
+    notes = [*(f"check `{name}` is false" for name in failed), *session.check_notes]
+    return ("FAIL" if failed else "PASS"), notes, True
 
 
 def judge_case(summary, args, root, case, sessions, observed):
@@ -720,24 +798,65 @@ def compare(summary, cases, runtimes, trials, observed):
                     summary["notes"].append(f"{group}: only {len(items)} of {trials} {key} runs were valid")
             if case.negative:
                 differences = negative_differences(sides["base"], sides["head"], case.calls_tolerance)
-                summary["negative_control"][group] = {
-                    "status": "DIFFERS" if differences else "SAME", "differences": differences}
-            else:
-                for name, item in summary["comparison"][group].items():
-                    if item["verdict"] == "inconclusive":
-                        summary["notes"].append(f"{group}: `{name}` is inconclusive (base {item['base']}, head {item['head']})")
-                    if item["head"].split("/")[0] == "0" and item["verdict"] == "same":
-                        summary["notes"].append(f"{group}: `{name}` fails at both revisions")
+                failing = sorted(name for name, item in summary["comparison"][group].items()
+                                 if failed_somewhere(item["base"]) or failed_somewhere(item["head"]))
+                status = "DIFFERS" if differences else "BROKEN" if failing else "SAME"
+                summary["negative_control"][group] = {"status": status, "differences": differences}
+                if failing:
+                    summary["negative_control"][group]["failing"] = failing
+
+
+def failed_somewhere(ratio):
+    """True when a `k/n` tally has a valid run that did not pass."""
+    passed, total = map(int, ratio.split("/"))
+    return passed < total
 
 
 def task_status_total(summary):
-    statuses = {item["status"] for item in summary["mechanical"].values()}
-    statuses |= {item["status"] for item in summary["semantic"].values()}
-    statuses |= {"FAIL" for group in summary["comparison"].values() for item in group.values()
-                 if item["verdict"] == "worse"}
-    statuses |= {"FAIL" if item["status"] == "DIFFERS" else item["status"]
-                 for item in summary["negative_control"].values() if item["status"] != "SAME"}
-    return "FAIL" if "FAIL" in statuses else "BLOCKED" if statuses & {"BLOCKED", "CONTAMINATED"} else "PASS"
+    """(overall status, the reasons behind it) from the cells, the comparison, the controls and the judge.
+
+    BLOCKED: a needed run did not run, a run is contaminated, or the judge could not settle.
+    FAIL: something is worse at head, a negative control differs or fails a check, or a run failed to invoke the
+      skill. FAIL outranks BLOCKED because a regression stands whatever else did not run.
+    PASS+NOTES: nothing got worse, but a check or criterion fails at both revisions, a result is inconclusive,
+      a run could run nothing, or the judge has a limitation.
+    PASS: none of the above. A check that fails in a cell does not by itself change the overall status.
+    """
+    fail, blocked, notes = [], [], []
+    for name, item in summary["mechanical"].items():
+        if item["status"] in ("BLOCKED", "CONTAMINATED"):
+            blocked.append(f"{name}: {item['status']} ({'; '.join(item['notes'])})")
+        elif item["status"] == "FAIL" and item.get("kind") != "checks":
+            fail.append(f"{name}: {'; '.join(item['notes'])}")
+    for case, item in summary["semantic"].items():
+        if item["status"] == "BLOCKED":
+            blocked.append(f"{case}: the judge could not settle ({item.get('reason')})")
+    for group, item in summary["negative_control"].items():
+        if item["status"] == "BLOCKED":
+            blocked.append(f"{group}: negative control has no valid run at a revision")
+        elif item["status"] == "DIFFERS":
+            fail.append(f"{group}: negative control differs: " + "; ".join(item["differences"]))
+        elif item["status"] == "BROKEN":
+            fail.append(f"{group}: negative control checks fail at both revisions: "
+                        + ", ".join(f"`{name}`" for name in item["failing"]) + " (the comparison cannot be trusted)")
+    for group, checks in summary["comparison"].items():
+        if group in summary["negative_control"]:
+            continue
+        for name, item in checks.items():
+            seen = f"base {item['base']}, head {item['head']}"
+            if item["verdict"] == "worse":
+                fail.append(f"{group}: `{name}` is worse at head ({seen})")
+            elif item["verdict"] in ("inconclusive", "unavailable"):
+                notes.append(f"{group}: `{name}` is {item['verdict']} ({seen})")
+            if failed_somewhere(item["base"]) and failed_somewhere(item["head"]):
+                notes.append(f"{group}: `{name}` fails at both revisions ({seen})")
+    for name, item in summary["denials"].items():
+        if item["all_bash_denied"]:
+            notes.append(f"{name}: no Bash call ran, so its checks and reply say nothing about running code")
+    for case, record in summary["judge"].items():
+        notes.extend(f"{case}: judge limitation: {limit}" for limit in record.get("limitations", []))
+    status = "FAIL" if fail else "BLOCKED" if blocked else "PASS+NOTES" if notes else "PASS"
+    return status, [*fail, *blocked, *notes]
 
 
 def main():

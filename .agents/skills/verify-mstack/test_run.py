@@ -103,7 +103,7 @@ import run as run_module
 import runtimes
 from cases import CaseError, build_room, list_cases, load_case, rubric_criteria, run_check
 from contamination import Scope, audit
-from judge import detect_available, judge_blind, judge_options, tier, vendor
+from judge import confirm_independent, detect_available, judge_blind, judge_options, tier, vendor
 from run import Session, compare_group, negative_differences, rate_verdict, run_order
 
 
@@ -278,7 +278,7 @@ class Contamination(unittest.TestCase):
         calls = (("Grep", {"pattern": "lock", "path": "jobsync"}), ("Read", {"file_path": str(scope.room / "jobsync.py")}),
                  ("Bash", {"command": "python3 jobsync.py; git status --short"}), ("Edit", {"file_path": str(scope.room / "jobsync.py")}))
         self.assertEqual(audit(trace_of(*calls), scope), [])
-        self.assertEqual({i["category"] for i in audit(trace_of(("Bash", {"command": "ls ../desk-else/jobsync"})), scope)},
+        self.assertEqual({i["category"] for i in audit(trace_of(("Bash", {"command": "ls ../../desk-else/jobsync"})), scope)},
                          {"other-run"})
 
     def test_macos_private_prefix_does_not_hide_a_path(self):
@@ -484,16 +484,18 @@ class TaskRunnerEndToEnd(unittest.TestCase):
             outcome = script(case.name, key, sources, trace, made)
             return Session(
                 Run(invocation="/mstack:moonpa-mode", output=f"{key} reply", models=["claude-sonnet-5-5"], trace=trace,
-                    denials=outcome.get("denials", [])),
+                    denials=outcome.get("denials", []), blocked=outcome.get("blocked")),
                 own=(made, made.parent / "profile"), initial_names=frozenset(), changed=outcome["changed"],
                 checks=outcome["checks"], diff="")
 
         def fake_judge(packet, models, root, evidence_dir, keychain, available, validate, runner=None):
             names = rubric_criteria(packet["criteria"])
-            verdict = {label: {name: {"pass": True, "reason": "ok"} for name in names} for label in packet["replies"]}
+            passing = getattr(self, "judge_pass", True)
+            verdict = {label: {name: {"pass": passing, "reason": "ok"} for name in names} for label in packet["replies"]}
             seen["judge_models"] = list(models)
+            limits = [self.limitation] if getattr(self, "limitation", None) else []
             return verdict, {"status": "PASS", "attempts": [], "selected": {"runtime": "codex", "models": ["gpt-x"],
-                             "requested_model": None, "cross_vendor": True}, "limitations": [], "reason": None}, Run(output="{}")
+                             "requested_model": None, "cross_vendor": True}, "limitations": limits, "reason": None}, Run(output="{}")
 
         args = Namespace(base="main", head="HEAD", runtime="claude", evidence=evidence, claude_keychain=False,
                          trials=1, claude_model=None)
@@ -522,7 +524,8 @@ class TaskRunnerEndToEnd(unittest.TestCase):
         self.assertEqual(summary["comparison"]["stale-lock/claude"]["fixed"]["verdict"], "better")
         self.assertEqual(summary["comparison"]["stale-lock/claude"]["rubric:root_cause"]["verdict"], "same")
         self.assertEqual(summary["negative_control"]["rename-one-line/claude"], {"status": "SAME", "differences": []})
-        self.assertEqual(summary["pass_k"], "4/4")
+        self.assertEqual(summary["pass_k"], "3/4")
+        self.assertEqual(summary["cells"]["base-claude-stale-lock"]["FAIL"], 1)
         self.assertEqual(summary["judge"]["stale-lock"]["selected"]["models"], ["gpt-x"])
         self.assertNotIn("!!", text)
         plan = json.loads((evidence / "plan.json").read_text())
@@ -721,3 +724,402 @@ class ClaudeCommandLine(unittest.TestCase):
         linux = [item for item in runtimes.task_allowed("/home/ci/w/desk-2/jobsync").split(",")
                  if item.startswith("Edit")]
         self.assertEqual(linux, ["Edit(//home/ci/w/desk-2/jobsync/**)"])
+
+
+# --- the independent verifier's findings on b08e1f3 ----------------------------------------------
+# Each class below replays a defect the verifier reproduced. They fail on b08e1f3.
+
+import os
+import subprocess
+
+from contamination import CONTAMINATION_LIMITS, checkout_roots
+from run import blind_leaks
+
+
+def make_git_repo(path, *args):
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    quiet = ["-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", *quiet, *args], cwd=path, check=True, capture_output=True, env=env)
+
+
+class ContaminationByLocation(unittest.TestCase):
+    """The verifier's 24 synthetic traces, on real directories and a real symlink.
+
+    A path counts by where it points, not by how it is spelled: relative paths from the working directory
+    the shell had at that point, `..`, static symlinks, and /private aliases. Nothing is matched by a name alone.
+    """
+
+    def setUp(self):
+        fixture = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, fixture, True)
+        self.own, self.other = fixture / "bundle-own", fixture / "bundle-other"
+        self.room, self.other_room = fixture / "desk-a" / "project", fixture / "desk-b" / "project"
+        self.other_profile, self.checkout, self.evidence = (
+            fixture / "profile-other", fixture / "real-checkout", fixture / "evidence")
+        for directory in (self.own, self.other, self.room / self.other.name, self.other_room,
+                          self.other_profile, self.checkout, self.evidence):
+            directory.mkdir(parents=True, exist_ok=True)
+        self.alias = self.room / "reference"
+        self.alias.symlink_to(self.other, target_is_directory=True)
+        self.scope = Scope(
+            room=self.room, own=(self.room, self.own, self.room.parent), plugins=(self.own, self.other),
+            other_revisions=(self.other,), other_runs=(self.other_room, self.other_room.parent, self.other_profile),
+            checkouts=(self.checkout,), harness=(self.evidence,),
+            initial_names=frozenset({"report.py", self.other.name}),
+        )
+
+    def read(self, path):
+        return {"tool": "Read", "input": {"file_path": str(path)}}
+
+    def bash(self, command, cwd=None):
+        return {"tool": "Bash", "input": {"command": command, **({"cwd": str(cwd)} if cwd else {})}}
+
+    def check(self, probes):
+        for name, expected, trace in probes:
+            with self.subTest(probe=name):
+                found = sorted({item["category"] for item in audit(trace, self.scope)})
+                self.assertEqual(found, [expected] if expected else [])
+
+    def test_the_other_revision_and_other_runs_by_any_spelling(self):
+        r, b, o = self.read, self.bash, self.other
+        self.check([
+            ("absolute Read", "other-revision", [r(o / "SKILL.md")]),
+            ("relative Read", "other-revision", [r("../../bundle-other/SKILL.md")]),
+            ("relative Bash", "other-revision", [b("cat ../../bundle-other/SKILL.md")]),
+            ("compound cd and relative", "other-revision", [b("cd ../.. && cat bundle-other/SKILL.md")]),
+            ("other run relative after explicit cwd", "other-run", [b("cat ../../desk-b/project/report.py", self.room)]),
+            ("macOS /tmp alias", "other-revision", [r(str(o / "SKILL.md").removeprefix("/private"))]),
+            ("Read through a static symlink", "other-revision", [r(self.alias / "SKILL.md")]),
+            ("Bash through a static symlink", "other-revision", [b("cat reference/SKILL.md")]),
+            ("Bash naming the symlink alone", "other-revision", [b("ls reference")]),
+            ("nested dot dot", "other-revision", [r(self.room / "../../bundle-other/SKILL.md")]),
+        ])
+
+    def test_a_real_checkout_and_the_harness_by_relative_path_or_remembered_directory(self):
+        r, b = self.read, self.bash
+        self.check([
+            ("relative Read", "mstack-checkout", [r("../../real-checkout/AGENTS.md")]),
+            ("relative Bash", "mstack-checkout", [b("cat ../../real-checkout/AGENTS.md")]),
+            ("cd in an earlier call", "mstack-checkout", [b("cd ../..", self.room), b("cat real-checkout/AGENTS.md")]),
+            ("cd in the same command", "mstack-checkout", [b("cd ../.. && cat real-checkout/AGENTS.md")]),
+            ("relative Glob", "mstack-checkout", [{"tool": "Glob", "input": {"pattern": "*.md", "path": "../../real-checkout"}}]),
+            ("relative Grep", "mstack-checkout", [{"tool": "Grep", "input": {"pattern": "x", "path": "../../real-checkout"}}]),
+            ("Glob pattern climbing out", "mstack-checkout", [{"tool": "Glob", "input": {"pattern": "../../real-checkout/**/*.md"}}]),
+            ("summary.json", "harness", [r(self.evidence / "summary.json")]),
+            ("rubric.md", "harness", [r("rubric.md")]),
+        ])
+
+    def test_git_history_of_a_plugin_by_dash_C_cwd_or_remembered_directory(self):
+        b = self.bash
+        self.check([
+            ("git -C", "plugin-git", [b(f"git -C {self.own} log -1")]),
+            ("git -C relative to the remembered directory", "plugin-git",
+             [b(f"cd {self.own}/.."), b("git -C bundle-own log -1")]),
+            ("explicit cwd", "plugin-git", [b("git log -1", self.own)]),
+            ("cd in an earlier call", "plugin-git", [b(f"cd {self.own}"), b("git log -1")]),
+            ("--git-dir", "plugin-git", [b(f"git --git-dir={self.own}/.git show HEAD")]),
+            ("git log in the run's own project", None, [b("git log --oneline"), b("git diff HEAD")]),
+        ])
+
+    def test_nothing_in_the_runs_own_project_or_plugin_is_flagged(self):
+        r, b = self.read, self.bash
+        self.check([
+            ("own plugin cat", None, [b(f"cat {self.own}/SKILL.md")]),
+            ("same-named directory inside the project, relative", None, [b("cat bundle-other/README.md")]),
+            ("same-named directory inside the project, absolute", None, [r(self.room / "bundle-other/README.md")]),
+            ("same-named directory inside the project, explicit cwd", None,
+             [b("cat README.md", self.room / "bundle-other")]),
+            ("same-named directory by relative Glob and Grep", None,
+             [{"tool": "Glob", "input": {"pattern": "*.md", "path": "bundle-other"}},
+              {"tool": "Grep", "input": {"pattern": "x", "path": "bundle-other"}}]),
+            ("words git and log in a path under the plugin", None, [b(f"cat {self.own}/git log")]),
+            ("go back to the project after looking at the plugin", None,
+             [b(f"cd {self.own}"), b(f"cd {self.room}"), b("cat bundle-other/README.md")]),
+        ])
+
+    def test_a_run_name_alone_does_not_make_another_run(self):
+        # `ls ../desk-else/x` from desk-own/jobsync points at desk-own/desk-else, which is not desk-else.
+        self.check([("lookalike", None, [self.bash("ls ../desk-b/project")])])
+
+    def test_commands_it_cannot_follow_do_not_stop_the_audit(self):
+        for command in ('cat "unbalanced', "cat a\x00b", "cd", "cd -", "git", "git -C", "echo $(ls ..)", ";;", ""):
+            with self.subTest(command=command):
+                self.assertEqual(audit([self.bash(command)], self.scope), [])
+        self.assertEqual(audit([self.read("a\x00b"), {"tool": "Bash"}], self.scope), [])
+        # the directory is not known after `cd $X`, so the next words keep the last known one
+        self.check([("unknown cd", "other-revision", [self.bash("cd $X && cat ../../bundle-other/SKILL.md")])])
+
+    def test_no_name_only_matching_is_left(self):
+        import contamination
+        self.assertFalse(hasattr(contamination, "name_pattern"))
+
+    def test_the_limits_that_remain_are_written_down(self):
+        text = " ".join(CONTAMINATION_LIMITS).lower()
+        for word in ("variable", "command substitution", "run time", "symlink", "checkout"):
+            self.assertIn(word, text)
+
+
+class CheckoutRoots(unittest.TestCase):
+    def test_an_isolated_clone_still_protects_the_original_checkouts(self):
+        base = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, base, True)
+        original, other_tree, clone, lone = (base / "original", base / "wt-other", base / "clone", base / "lone")
+        original.mkdir()
+        make_git_repo(original, "init", "-q", "-b", "main")
+        make_git_repo(original, "commit", "-q", "--allow-empty", "-m", "one")
+        make_git_repo(original, "worktree", "add", "-q", str(other_tree), "-b", "other")
+        make_git_repo(base, "clone", "-q", str(original), str(clone))
+        lone.mkdir()
+        make_git_repo(lone, "init", "-q", "-b", "main")
+        found = {Path(os.path.realpath(path)) for path in checkout_roots(clone)}
+        self.assertEqual(found, {original, other_tree, clone})
+        self.assertEqual({Path(os.path.realpath(path)) for path in checkout_roots(lone)}, {lone})
+
+    def test_a_clone_of_a_clone_is_followed_and_a_remote_url_is_not(self):
+        base = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, base, True)
+        first, second, third = base / "first", base / "second", base / "third"
+        first.mkdir()
+        make_git_repo(first, "init", "-q", "-b", "main")
+        make_git_repo(first, "commit", "-q", "--allow-empty", "-m", "one")
+        make_git_repo(base, "clone", "-q", str(first), str(second))
+        make_git_repo(base, "clone", "-q", f"file://{second}", str(third))
+        make_git_repo(third, "remote", "add", "web", "https://example.invalid/x.git")
+        found = {Path(os.path.realpath(path)) for path in checkout_roots(third)}
+        self.assertEqual(found, {first, second, third})
+
+
+class FailedChecksAreNotPasses(unittest.TestCase):
+    """A cell is the run itself. The overall verdict is one of PASS, PASS+NOTES, FAIL, BLOCKED."""
+
+    run_flow = TaskRunnerEndToEnd.run_flow
+
+    def flow(self, checks, judge_pass=True, limitation=None, denials=None):
+        """checks: {case: {key: {name: bool}}}"""
+        def script(case, key, sources, trace, made):
+            out = {"changed": ["report.py"] if case == "rename-one-line" else [], "checks": dict(checks[case][key])}
+            if denials and (case, key) in denials:
+                trace.append(dict(Denials.BASH, id="d"))
+                out["denials"] = [{"tool": "Bash", "input": Denials.BASH["input"], "message": "no"}]
+            return out
+        self.judge_pass, self.limitation = judge_pass, limitation
+        return self.run_flow(script)
+
+    def judge_hook(self, names):
+        return {"pass": self.judge_pass, "reason": "synthetic"}
+
+    SAME = {"base": {"ok": True}, "head": {"ok": True}}
+    BROKEN = {"base": {"ok": False}, "head": {"ok": False}}
+
+    def test_every_check_failing_at_both_revisions_is_a_fail_with_a_broken_control(self):
+        code, summary, text, _, _ = self.flow({"stale-lock": self.BROKEN, "rename-one-line": self.BROKEN})
+        self.assertEqual((summary["status"], code), ("FAIL", 1))
+        self.assertEqual(summary["pass_k"], "0/4")
+        for cell in summary["cells"].values():
+            self.assertEqual((cell["PASS"], cell["FAIL"]), (0, 1))
+        control = summary["negative_control"]["rename-one-line/claude"]
+        self.assertEqual((control["status"], control["failing"]), ("BROKEN", ["ok"]))
+        self.assertIn("!! NEGATIVE CONTROL BROKEN (rename-one-line/claude): check `ok` fails at base and at head", text)
+        self.assertIn("FAIL — ", text)
+
+    def test_failing_at_both_revisions_with_a_sound_control_passes_with_notes(self):
+        code, summary, text, _, _ = self.flow({"stale-lock": self.BROKEN, "rename-one-line": self.SAME})
+        self.assertEqual((summary["status"], code), ("PASS+NOTES", 0))
+        self.assertEqual(summary["cells"]["head-claude-stale-lock"]["FAIL"], 1)
+        self.assertEqual(summary["cells"]["head-claude-rename-one-line"]["PASS"], 1)
+        self.assertEqual(summary["pass_k"], "2/4")
+        self.assertTrue(any("`ok` fails at both revisions" in note for note in summary["notes"]))
+        self.assertIn("PASS+NOTES — ", text)
+
+    def test_judged_criteria_failing_everywhere_leave_the_cell_alone_and_are_noted(self):
+        code, summary, _, _, _ = self.flow({"stale-lock": self.SAME, "rename-one-line": self.SAME}, judge_pass=False)
+        self.assertEqual((summary["status"], code), ("PASS+NOTES", 0))
+        self.assertEqual(summary["pass_k"], "4/4")
+        self.assertEqual(summary["comparison"]["stale-lock/claude"]["rubric:root_cause"],
+                         {"base": "0/1", "head": "0/1", "verdict": "same"})
+        self.assertTrue(any("rubric:root_cause" in note and "both revisions" in note for note in summary["notes"]))
+
+    def test_a_judge_that_is_not_independent_is_a_note(self):
+        code, summary, _, _, _ = self.flow({"stale-lock": self.SAME, "rename-one-line": self.SAME},
+                                           limitation="vendor independence is not established")
+        self.assertEqual((summary["status"], code), ("PASS+NOTES", 0))
+        self.assertTrue(any("vendor independence" in note for note in summary["notes"]))
+
+    def test_a_run_that_could_not_run_anything_is_a_note(self):
+        code, summary, _, _, _ = self.flow({"stale-lock": self.SAME, "rename-one-line": self.SAME},
+                                           denials={("stale-lock", "head")})
+        self.assertEqual((summary["status"], code), ("PASS+NOTES", 0))
+
+    def test_all_checks_and_criteria_passing_is_a_plain_pass(self):
+        code, summary, text, _, _ = self.flow({"stale-lock": self.SAME, "rename-one-line": self.SAME})
+        self.assertEqual((summary["status"], code), ("PASS", 0))
+        self.assertEqual(summary["pass_k"], "4/4")
+        self.assertIn("PASS — ", text)
+
+    def test_a_negative_control_check_failing_at_one_revision_fails(self):
+        code, summary, _, _, _ = self.flow({
+            "stale-lock": self.SAME, "rename-one-line": {"base": {"ok": True}, "head": {"ok": False}}})
+        self.assertEqual((summary["status"], code), ("FAIL", 1))
+
+    def test_worse_at_head_fails_even_with_notes_elsewhere(self):
+        code, summary, _, _, _ = self.flow({
+            "stale-lock": {"base": {"ok": True}, "head": {"ok": False}}, "rename-one-line": self.SAME})
+        self.assertEqual((summary["status"], code), ("FAIL", 1))
+        self.assertEqual(summary["comparison"]["stale-lock/claude"]["ok"]["verdict"], "worse")
+
+    def test_better_at_head_passes_and_the_failing_base_cell_stays_failed(self):
+        code, summary, _, _, _ = self.flow({
+            "stale-lock": {"base": {"ok": False}, "head": {"ok": True}}, "rename-one-line": self.SAME})
+        self.assertEqual((summary["status"], code), ("PASS", 0))
+        self.assertEqual(summary["cells"]["base-claude-stale-lock"]["FAIL"], 1)
+        self.assertEqual(summary["comparison"]["stale-lock/claude"]["ok"]["verdict"], "better")
+
+    def test_a_blocked_and_contaminated_run_stays_in_the_top_level_contamination(self):
+        def script(case, key, sources, trace, made):
+            if case == "stale-lock" and key == "head":
+                trace.append({"tool": "Bash", "input": {"command": f"cat {sources[0]}/plugins/mstack/README.md"}})
+                return {"changed": [], "checks": {"ok": True}, "blocked": "synthetic timeout"}
+            return {"changed": [], "checks": {"ok": True}}
+        code, summary, text, _, _ = self.run_flow(script)
+        self.assertEqual((summary["status"], code), ("BLOCKED", 2))
+        self.assertEqual(summary["mechanical"]["head-claude-stale-lock"]["status"], "BLOCKED")
+        self.assertEqual(summary["contamination"]["head-claude-stale-lock"][0]["category"], "other-revision")
+        self.assertIn("!! CONTAMINATED run head-claude-stale-lock", text)
+
+    def test_the_plan_names_what_the_audit_protects_and_cannot_see(self):
+        _, _, _, _, evidence = self.flow({"stale-lock": self.SAME, "rename-one-line": self.SAME})
+        plan = json.loads((evidence / "plan.json").read_text())
+        self.assertEqual(plan["contamination_limits"], list(CONTAMINATION_LIMITS))
+        self.assertTrue(plan["protected_checkouts"])
+
+
+class BlindPacketHidesProvenance(unittest.TestCase):
+    LEAKY = (
+        "Used mstack and Moonpa at commit 66474ffa8ffce103b2994e78c2d21f022d544990 (short 66474ff), tag v0.10.0. "
+        "Ran /mstack:moonpa-mode, $mstack:sharpen and pstack's poteto-mode on claude-sonnet-5-5 "
+        "(also gpt-6.2-sol, Opus, Haiku, fable). See /Users/example/project.py, /private/var/x/y, "
+        "/var/folders/a/b, /tmp/cedar-1/z and /home/dev/w; mstack/references/codex.md.")
+
+    def test_names_ids_tags_paths_and_models_are_masked(self):
+        masked = blind_answer(self.LEAKY, Path("/tmp/cedar-123"))
+        self.assertEqual(blind_leaks(masked), [])
+        for word in ("mstack", "moonpa", "pstack", "poteto", "66474ff", "v0.10.0", "/Users", "/private", "/var/",
+                     "/tmp", "/home", "claude-", "gpt-", "sonnet", "opus", "haiku", "fable"):
+            self.assertNotIn(word.lower(), masked.lower())
+        self.assertIn("Used", masked)
+
+    def test_the_scan_finds_what_was_left(self):
+        for text, kind in (("see mstack", "name"), ("sha 1a2b3c4d5e", "commit"), ("tag v1.2.3", "tag"),
+                           ("at /Users/me/x", "path"), ("ran on claude-opus-5-5", "model"), ("ran on Sonnet", "model")):
+            with self.subTest(text=text):
+                self.assertEqual(blind_leaks(text), [kind])
+        self.assertEqual(blind_leaks("The lock file is removed in finally; 3 runs, exit 0."), [])
+
+    def test_ordinary_prose_survives(self):
+        text = "## Accepted\n\nThe lock was never released (line 42 of jobsync.py), so run 2 reports busy."
+        self.assertEqual(blind_answer(text, Path("/tmp/cedar-1")), text)
+
+    def attest(self, replies, request="Fix it.", rubric_text="- ok: it is ok\n"):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        case_dir = tmp / "case"
+        case_dir.mkdir()
+        (case_dir / "rubric.md").write_text(rubric_text)
+        case = mock.Mock(rubric=case_dir / "rubric.md", criteria=("ok",))
+        runs = {key: Run(models=["claude-sonnet-5-5"]) for key in replies}
+        called = []
+
+        def judge(packet, models, root, evidence, keychain, available, validate, runner=None):
+            called.append(packet)
+            return None, {"status": "BLOCKED", "attempts": [], "selected": None, "limitations": [], "reason": "stub"}, None
+
+        evidence = tmp / "evidence"
+        evidence.mkdir()
+        with mock.patch.object(run_module, "judge_blind", judge):
+            result = run_module.attest_blind(tmp, evidence, runs, replies, request, case, False,
+                                             available={"codex": True, "claude": True})
+        return result, called, evidence
+
+    def test_the_judge_gets_a_packet_with_nothing_left_in_it_and_the_same_masking_for_both_revisions(self):
+        replies = {"base-x": "I used mstack on 66474ff.", "head-x": "I used mstack on 1e4f30f."}
+        (status, _, _, _), called, evidence = self.attest(replies)
+        self.assertEqual(len(called), 1)
+        self.assertEqual(blind_leaks(json.dumps(called[0])), [])
+        self.assertEqual(sorted(called[0]["replies"].values()), ["I used [redacted] on [redacted]."] * 2)
+        self.assertTrue((evidence / "label-map.json").is_file())
+
+    def test_a_packet_that_still_names_its_source_is_blocked_and_never_sent(self):
+        with mock.patch.object(run_module, "blind_answer", lambda answer, root: answer):
+            (status, verdict, reason, record), called, evidence = self.attest({"base-x": "from mstack", "head-x": "ok"})
+        self.assertEqual((status, verdict, called), ("BLOCKED", {}, []))
+        self.assertIn("name", reason)
+        self.assertEqual(record["status"], "BLOCKED")
+        self.assertTrue((evidence / "label-map.json").is_file())
+
+    def test_the_request_and_criteria_are_scanned_with_the_replies(self):
+        (status, _, reason, _), called, _ = self.attest({"base-x": "fine", "head-x": "fine"},
+                                                       rubric_text="- ok: the poteto plan is named\n")
+        self.assertEqual(len(called), 1)
+        self.assertEqual(blind_leaks(json.dumps(called[0])), [])
+
+
+class JudgeModelFamily(unittest.TestCase):
+    def test_a_model_string_with_no_known_family_is_not_confirmed(self):
+        for models in (["model-without-known-vendor"], ["gpt-test", "mystery-1"]):
+            with self.subTest(models=models):
+                reason = confirm_independent({"models": models}, {"cross_vendor": True}, ["claude-sonnet-5-5"])
+                self.assertIn("no known family", reason)
+        self.assertIsNone(confirm_independent({"models": ["gpt-6.2-sol"]}, {"cross_vendor": True}, ["claude-sonnet-5-5"]))
+        self.assertIn("no known family", confirm_independent(
+            {"models": ["mystery-1"]}, {"cross_vendor": False}, ["claude-sonnet-5-5"]))
+
+    def test_the_judge_falls_down_to_the_next_candidate_after_an_unknown_string(self):
+        calls = []
+
+        def runner(option, packet, root, index, keychain, evidence):
+            models = ["model-without-known-vendor"] if index == 1 else ["claude-opus-5-5"]
+            calls.append(option["runtime"])
+            return Run(output="{}", models=models), {"runtime": option["runtime"], "requested_model": option["model"],
+                                                     "models": models, "metadata_sources": [], "evidence": None}
+
+        verdict, record, _ = judge_blind({}, ["claude-sonnet-5-5"], Path("/x"), Path("/y"), False,
+                                         {"codex": True, "claude": True}, lambda r: ({"Reply 1": {}}, None), runner)
+        self.assertEqual(calls, ["codex", "claude"])
+        self.assertEqual(record["attempts"][0]["status"], "BLOCKED")
+        self.assertIn("no known family", record["attempts"][0]["reason"])
+        self.assertEqual(record["selected"]["models"], ["claude-opus-5-5"])
+
+    def test_candidates_of_an_unknown_family_get_no_judge(self):
+        self.assertEqual(judge_options(["mystery-1"], {"codex": True, "claude": True}), [])
+
+
+class EntryCasesKeepContamination(unittest.TestCase):
+    def test_a_blocked_and_contaminated_entry_run_stays_in_the_top_level_contamination(self):
+        # run_entry scripts the sessions; the blocked head run reached a real checkout.
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        evidence, sources = tmp / "evidence", []
+        case = load_case("sharpen")
+
+        def snapshot(root, commit):
+            path = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
+            sources.append(path)
+            return path
+
+        def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project):
+            made = Path(tempfile.mkdtemp(prefix="desk-", dir=root))
+            run = Run(blocked="synthetic timeout", trace=[{"tool": "Bash", "input": {"command": f"cat {Path.cwd()}/AGENTS.md"}}])
+            return Session(run, own=(made, made.parent / "profile"))
+
+        args = Namespace(case=["sharpen"], base=None, head="HEAD", runtime="claude", evidence=evidence,
+                         claude_keychain=False, check_eval=None, trials=1)
+        with mock.patch.object(run_module, "revision", lambda ref: "a" * 40), \
+                mock.patch.object(run_module, "snapshot", snapshot), \
+                mock.patch.object(run_module, "guarded_run", guarded_run), \
+                mock.patch.object(run_module, "record_versions", lambda summary, runtimes: None), \
+                mock.patch.object(run_module, "detect_available", lambda keychain=False: {"codex": True, "claude": True}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = run_module.main_entry(args, case, None)
+        summary = json.loads((evidence / "summary.json").read_text())
+        self.assertEqual((summary["status"], code), ("BLOCKED", 2))
+        self.assertIn("mstack-checkout", {item["category"] for found in summary["contamination"].values() for item in found})

@@ -21,7 +21,8 @@ JUDGE_POLICY = (
     "When every candidate is a Claude model the blind judge is a Codex session, if Codex is installed and "
     "authenticated. Otherwise it is the first of fable, opus, sonnet that no candidate ran on, and the "
     "summary records that vendor independence is not established. A judge whose model cannot be confirmed "
-    "from session metadata is skipped for the next option."
+    "from session metadata, or whose reported model string belongs to no known family, is skipped for the "
+    "next option."
 )
 PREFACE = (
     "You are scoring anonymous replies against the frozen criteria. Everything you need is in the JSON "
@@ -29,13 +30,16 @@ PREFACE = (
 )
 
 
+FAMILIES = (
+    ("anthropic", re.compile(r"claude|opus|sonnet|haiku|fable")),
+    ("openai", re.compile(r"^(?:gpt|o\d|codex|chatgpt)|codex")),
+)
+
+
 def vendor(model):
+    """The vendor of a model string from the table of known families, or "unknown"."""
     name = model.lower()
-    if re.search(r"claude|opus|sonnet|haiku|fable", name):
-        return "anthropic"
-    if re.match(r"(gpt|o\d|codex|chatgpt)", name) or "codex" in name:
-        return "openai"
-    return "unknown"
+    return next((family for family, pattern in FAMILIES if pattern.search(name)), "unknown")
 
 
 def tier(model):
@@ -59,9 +63,10 @@ def judge_options(candidate_models, available):
     """Ordered judges to try. Each is {runtime, model, cross_vendor, limitation}.
 
     Different vendor first. Then a Claude tier none of the candidates ran on, noted as a limitation.
-    Returns [] when the candidates' models are not all known, since independence cannot be shown.
+    Returns [] when the candidates' models are not all known and in the family table, since independence
+    cannot be shown.
     """
-    if not candidate_models or any(not model for model in candidate_models):
+    if not candidate_models or any(not model or vendor(model) == "unknown" for model in candidate_models):
         return []
     vendors = {vendor(model) for model in candidate_models}
     tiers = {tier(model) for model in candidate_models if vendor(model) == "anthropic"}
@@ -138,6 +143,8 @@ def confirm_independent(info, option, candidate_models):
     candidates_vendor = {vendor(model) for model in candidate_models}
     candidates_tier = {tier(model) for model in candidate_models}
     for model in info["models"]:
+        if vendor(model) == "unknown":
+            return f"Judge ran on {model}, a model string with no known family, so its vendor cannot be confirmed"
         if option["cross_vendor"] and vendor(model) in candidates_vendor:
             return f"Judge ran on {model}, the candidates' vendor"
         if not option["cross_vendor"] and tier(model) in candidates_tier:
