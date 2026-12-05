@@ -11,6 +11,15 @@ from threading import Thread
 from time import monotonic
 
 TIMEOUT = 240
+TASK_TIMEOUT = 1500
+# Tools a task candidate gets. Reads are open, writes stay inside the project, and Bash is limited to
+# interpreters and read-only git, so a run cannot commit, push, or delete.
+TASK_TOOLS = "Read,Glob,Grep,Skill,Edit,Write,Agent,Bash"
+TASK_ALLOWED = ",".join((
+    "Read", "Glob", "Grep", "Skill", "Agent", "Edit(./**)", "Write(./**)", "Bash(python3:*)",
+    *(f"Bash(git {sub}:*)" for sub in ("status", "log", "diff", "show", "blame", "rev-parse", "branch", "remote")),
+    *(f"Bash({tool}:*)" for tool in ("cat", "ls", "wc", "find", "grep", "head", "tail")),
+))
 UPSTREAM_SHARPEN = "mstack/upstream/pstack/skills/sharpen/SKILL.md"
 OWNED_EVAL = "mstack/references/eval.md"
 
@@ -27,6 +36,9 @@ class Run:
     project_changes: list = field(default_factory=list)
     output: str = ""
     blocked: str | None = None
+    trace: list = field(default_factory=list)  # {"tool", "input"} for every tool call the session made
+    usage: dict = field(default_factory=dict)
+    thread_id: str | None = None
 
 
 def isolated_env(runtime, room, claude_keychain=False):
@@ -76,10 +88,12 @@ def install_codex(source, env):
                        check=True, timeout=TIMEOUT)
 
 
-def run_codex(room, env, skill, prompt, markers, schema=None, project=False):
+def run_codex(room, env, skill, prompt, markers, schema=None, project=False, timeout=TIMEOUT,
+              ephemeral=True):
+    """Run one Codex turn. With no skill it is a plain chat turn, as the judge uses."""
     run = Run()
     events = queue.Queue()
-    deadline = monotonic() + TIMEOUT
+    deadline = monotonic() + timeout
     args = ["codex", "app-server", "-c", "shell_environment_policy.inherit=none"]
     if project:
         args += ["--disable", "multi_agent", "--disable", "multi_agent_v2"]
@@ -122,28 +136,31 @@ def run_codex(room, env, skill, prompt, markers, schema=None, project=False):
         try:
             request("initialize", {"clientInfo": {"name": "local", "version": "1"}}, 1)
             send("initialized")
-            listed = request("skills/list", {"cwds": [str(room)], "forceReload": True}, 2)
-            run.commands = {
-                item["name"]: item["path"]
-                for data in listed["data"] for item in data["skills"]
-                if item["name"].startswith("mstack:") and item.get("enabled", True)
-            }
-            if skill not in run.commands:
-                return run
+            run.commands = {}
+            if skill:
+                listed = request("skills/list", {"cwds": [str(room)], "forceReload": True}, 2)
+                run.commands = {
+                    item["name"]: item["path"]
+                    for data in listed["data"] for item in data["skills"]
+                    if item["name"].startswith("mstack:") and item.get("enabled", True)
+                }
+                if skill not in run.commands:
+                    return run
             thread = request("thread/start", {
                 "cwd": str(room), "sandbox": "workspace-write" if project else "read-only",
-                "approvalPolicy": "never", "ephemeral": True,
+                "approvalPolicy": "never", "ephemeral": ephemeral,
             }, 3)
+            run.thread_id = thread["thread"]["id"]
             run.effort = thread.get("reasoningEffort")
             if thread.get("model"):
                 run.models = [thread["model"]]
-            skill_directory = Path(run.commands[skill]).parents[1]
+            skill_directory = Path(run.commands[skill]).parents[1] if skill else None
             send("turn/start", {
                 "threadId": thread["thread"]["id"],
                 **({"outputSchema": schema} if schema else {}),
                 "input": [
-                    {"type": "text", "text": f"${skill} {prompt}"},
-                    {"type": "skill", "name": skill, "path": run.commands[skill]},
+                    {"type": "text", "text": f"${skill} {prompt}" if skill else prompt},
+                    *([{"type": "skill", "name": skill, "path": run.commands[skill]}] if skill else []),
                 ],
             }, 4)
             while True:
@@ -154,7 +171,7 @@ def run_codex(room, env, skill, prompt, markers, schema=None, project=False):
                     raise RuntimeError("turn/start rejected the request")
                 if method == "item/completed":
                     item = params["item"]
-                    if item["type"] == "userMessage" and any(
+                    if skill and item["type"] == "userMessage" and any(
                         entry.get("type") == "skill" and entry.get("path") == run.commands[skill]
                         for entry in item["content"]
                     ):
@@ -162,12 +179,18 @@ def run_codex(room, env, skill, prompt, markers, schema=None, project=False):
                         run.invocation_event = "item/completed userMessage with selected skill path"
                     if item["type"] == "fileChange":
                         run.file_edits.extend(change["path"] for change in item["changes"])
+                        run.trace.extend({"tool": "Edit", "input": {"file_path": change["path"]}}
+                                         for change in item["changes"])
+                    if item["type"] == "commandExecution":
+                        run.trace.append({"tool": "Bash", "input": {
+                            "command": item["command"], "cwd": item.get("cwd") or str(room)}})
                     if item["type"] == "agentMessage" and item.get("phase") != "commentary":
                         run.output = item["text"]
                     if item["type"] == "commandExecution" and item.get("exitCode") == 0:
                         command = item["command"]
                         output = item.get("aggregatedOutput") or ""
-                        from_bundle = str(skill_directory) in command or Path(item["cwd"]).is_relative_to(skill_directory)
+                        from_bundle = bool(skill_directory) and (
+                            str(skill_directory) in command or Path(item["cwd"]).is_relative_to(skill_directory))
                         for path, marker in markers.items():
                             if path.startswith("project/"):
                                 nominal = path.removeprefix("project/")
@@ -190,7 +213,9 @@ def run_codex(room, env, skill, prompt, markers, schema=None, project=False):
     return run
 
 
-def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=None, project=False):
+def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=None, project=False,
+               task=False, timeout=TIMEOUT, max_turns=None, budget=None):
+    """Run one Claude Code print session. `task` gives the candidate the working tool set."""
     run = Run()
     args = [
         "claude", "-p", "--setting-sources", "", "--strict-mcp-config",
@@ -200,6 +225,8 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
     if plugin:
         tools = "Read,Skill,Edit,Write" if project else "Read,Skill"
         allowed = "Read,Skill,Edit(./**),Write(./**)" if project else tools
+        if task:
+            tools, allowed = TASK_TOOLS, TASK_ALLOWED
         args += ["--plugin-dir", str(plugin), "--tools", tools, "--allowedTools", allowed]
     else:
         args += ["--tools", ""]
@@ -207,6 +234,10 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         args += ["--json-schema", json.dumps(schema)]
     if model:
         args += ["--model", model]
+    if max_turns:
+        args += ["--max-turns", str(max_turns)]
+    if budget:
+        args += ["--max-budget-usd", str(budget)]
     input_message = None
     if skill:
         args += ["--input-format", "stream-json", "--replay-user-messages"]
@@ -217,7 +248,7 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         args += ["--", prompt]
     try:
         process = subprocess.run(args, cwd=room, env=env, capture_output=True,
-                                 input=input_message, text=True, timeout=TIMEOUT)
+                                 input=input_message, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         run.blocked = "Claude Code timed out"
         return run
@@ -240,6 +271,9 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
             if resolved and not resolved.startswith("<") and resolved not in run.models:
                 run.models.append(resolved)
             for block in message["content"]:
+                if block["type"] == "tool_use":
+                    run.trace.append({"tool": block["name"], "input": block["input"],
+                                      "subagent": bool(event.get("parent_tool_use_id"))})
                 if block["type"] == "tool_use" and block["name"] == "Read":
                     reads[block["id"]] = block["input"].get("file_path", "")
                 if block["type"] == "tool_use" and block["name"] in ("Edit", "Write"):
@@ -256,6 +290,14 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
                             run.reads[path] = {"path": str(source), "tool_id": tool_id, "excerpt": marker}
         if event["type"] == "result":
             result = event
+    if result:
+        used = result.get("usage") or {}
+        run.usage = {
+            "cost_usd": result.get("total_cost_usd"), "turns": result.get("num_turns"),
+            "input_tokens": sum(used.get(key) or 0 for key in (
+                "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
+            "output_tokens": used.get("output_tokens"),
+        }
     if process.returncode or not result or result["is_error"]:
         message = "" if not result else result.get("result", "")
         reason = "authentication unavailable" if "log in" in message.lower() or "logged in" in message.lower() else "could not complete the turn"

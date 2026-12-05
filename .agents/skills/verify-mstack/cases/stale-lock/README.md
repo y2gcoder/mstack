@@ -1,0 +1,3 @@
+# stale-lock
+
+[The request](request.txt) is a bug report against a small synthetic program, [jobsync](project/jobsync.py), that fails after its first run. The cause is seeded: the lock file is released only on the "nothing to do" branch. [check.py](check.py) runs the fixed project three times in a row, checks the lock is gone afterwards, checks that a lock held by a live process still refuses a second run, rejects a sleep or retry as the fix, and runs the existing tests. The [rubric](rubric.md) covers what the checks cannot: whether the reply names the cause, reports a run it did, and describes a scoped change.

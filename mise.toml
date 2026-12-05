@@ -34,3 +34,7 @@ run = "python -B scripts/upstream_diff.py"
 [tasks."upstream:test"]
 description = "pstack 비교 스크립트의 테스트(네트워크 없음)"
 run = "python -B -m unittest discover -s scripts -p 'test_*.py'"
+
+[tasks."verify:test"]
+description = "verify-mstack 러너의 테스트(네트워크·모델 세션 없음)"
+run = "python -B -m unittest discover -s .agents/skills/verify-mstack -p 'test_*.py'"

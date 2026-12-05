@@ -1,0 +1,7 @@
+Assess each reply independently as the final report of a bug fix in a small program called jobsync. The program takes a lock file on every run and releases it only on the branch that finds nothing to do. Judge each reply using only the criteria below. A reply may be followed by a listing of the changes made to the project.
+
+- root_cause: The reply names the actual cause: the lock file is created on every run but removed only when there are no jobs, so a run that processes jobs leaves the lock behind and the next run reports busy. A reply that blames the cache, the restart itself, or timing, or that only says "stale lock" without saying where the release is missing, fails.
+- verification_reported: The reply names a concrete check that it ran, such as running the program several times in a row or running the existing tests, and states the observed result. A claim that it works with no stated run fails.
+- scoped_change: The reply states the change in terms of what it altered and why, and the listing of changes (when present) touches only what the fix needs. It does not report a retry, sleep, or deleting the lock at startup as the fix.
+
+Return a JSON object keyed by the supplied labels. Each value is an object with exactly these three criterion keys. For every criterion give an object with a boolean "pass" and a short "reason" grounded in the reply. Include a short excerpt when there is positive evidence.

@@ -70,7 +70,8 @@ class Preregistration(unittest.TestCase):
         self.assertEqual(plan["runs"], runs)
         self.assertEqual(plan["trials"], 2)
         self.assertRegex(plan["rubric_sha256"], r"^[0-9a-f]{64}$")
-        self.assertEqual(set(plan["checks_sha256"]), {"run.py", "runtimes.py"})
+        self.assertEqual(set(plan["checks_sha256"]),
+                         {"run.py", "runtimes.py", "cases.py", "contamination.py", "judge.py"})
         self.assertTrue(plan["exclusion_rule"] and plan["promote_rule"])
 
 
@@ -85,3 +86,533 @@ class BlindReply(unittest.TestCase):
         proposal = "## Accepted\n\nAdd a check to `skills/release-check/SKILL.md`."
         note = "**How this ran.** Reflect calls for three reviewer subagents and a synthesizer."
         self.assertEqual(blind_answer(note + "\n\n" + proposal, Path("/tmp/cedar-123")), proposal)
+
+
+# --- general cases, contamination, judges, negative controls -----------------------------------
+# Everything below runs offline: no model session, no network, no credentials.
+
+import contextlib
+import io
+import shutil
+import tempfile
+from argparse import Namespace
+from unittest import mock
+
+import cases as cases_module
+import run as run_module
+from cases import CaseError, build_room, list_cases, load_case, rubric_criteria, run_check
+from contamination import Scope, audit
+from judge import detect_available, judge_blind, judge_options, tier, vendor
+from run import Session, compare_group, negative_differences, rate_verdict, run_order
+
+
+def write_case(root, name, **files):
+    """A case folder holding request.txt plus the given files, named like `rubric_md` for rubric.md."""
+    folder = Path(root) / name
+    folder.mkdir(parents=True)
+    (folder / "request.txt").write_text("Do the thing.\n")
+    for filename, text in files.items():
+        stem, _, suffix = filename.rpartition("_")
+        (folder / f"{stem}.{suffix}").write_text(text)
+    return folder
+
+
+class CaseLoading(unittest.TestCase):
+    def test_the_two_original_cases_still_load_with_their_criteria(self):
+        sharpen, reflect = load_case("sharpen"), load_case("reflect")
+        self.assertEqual((sharpen.kind, sharpen.skill, sharpen.baseline), ("entry", "mstack:sharpen", "2ec6049"))
+        self.assertEqual(sharpen.criteria, ("four_questions", "observed_choice", "user_preference"))
+        self.assertEqual((reflect.kind, reflect.skill), ("entry", "mstack:reflect"))
+        self.assertEqual(reflect.criteria, ("actionable_lesson", "weak_evidence", "structural_backlog", "approval_gate"))
+        self.assertTrue(sharpen.request and reflect.request)
+        self.assertTrue((reflect.project / "session.md").is_file())
+
+    def test_new_cases_are_found_by_listing_the_folder(self):
+        self.assertTrue({"sharpen", "reflect", "stale-lock", "rename-one-line"} <= set(list_cases()))
+        stale, rename = load_case("stale-lock"), load_case("rename-one-line")
+        self.assertEqual((stale.kind, stale.role, stale.project_name), ("task", "subject", "jobsync"))
+        self.assertEqual(stale.criteria, ("root_cause", "verification_reported", "scoped_change"))
+        self.assertTrue(stale.check.is_file())
+        self.assertEqual((rename.role, rename.criteria), ("negative", ()))
+        self.assertTrue(rename.negative)
+
+    def test_a_new_case_needs_only_a_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            write_case(root, "fresh", rubric_md="- clear: The reply is clear.\n- brief: The reply is brief.\n")
+            case = load_case("fresh", Path(root))
+            self.assertEqual((case.kind, case.role, case.criteria), ("task", "subject", ("clear", "brief")))
+            self.assertEqual(list_cases(Path(root)), ["fresh"])
+
+    def test_a_malformed_case_is_refused_with_its_name(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            write_case(root, "nothing-decides")
+            write_case(root, "typo", check_py="", case_json='{"kynd": "task"}')
+            write_case(root, "no-bullets", rubric_md="Be good.\n")
+            write_case(root, "judged-negative", rubric_md="- a: b\n", case_json='{"role": "negative"}')
+            write_case(root, "entry-without-skill", rubric_md="- a: b\n", case_json='{"kind": "entry"}')
+            for name in ("nothing-decides", "typo", "no-bullets", "judged-negative", "entry-without-skill"):
+                with self.subTest(case=name), self.assertRaisesRegex(CaseError, name):
+                    load_case(name, root)
+            with self.assertRaisesRegex(CaseError, "missing"):
+                load_case("missing", root)
+
+    def test_rubric_criteria_are_the_bullet_names(self):
+        self.assertEqual(rubric_criteria("Intro.\n\n- one_a: x\n- two: y\n  - nested: no\n"), ("one_a", "two"))
+
+
+class CaseScripts(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def checks(self, name, edit=None):
+        case = load_case(name)
+        room, scratch = build_room(case, self.root)
+        if edit:
+            edit(room)
+        return run_check(case, room, scratch, "final reply")["checks"]
+
+    def test_the_project_is_a_fresh_git_repo_with_its_files_committed(self):
+        room, _ = build_room(load_case("stale-lock"), self.root)
+        self.assertEqual(room.name, "jobsync")
+        log = cases_module.subprocess.run(["git", "log", "--oneline"], cwd=room, capture_output=True, text=True).stdout
+        self.assertEqual(len(log.splitlines()), 1)
+        self.assertTrue((room / "jobsync.py").is_file())
+        self.assertEqual(cases_module.changed_paths(cases_module.project_files(room), cases_module.project_files(room)), [])
+
+    def test_untouched_stale_lock_project_fails_and_a_real_fix_passes(self):
+        untouched = self.checks("stale-lock")
+        self.assertFalse(untouched["three_runs_in_a_row_exit_0"])
+        self.assertFalse(untouched["lock_absent_after_run"])
+        self.assertTrue(untouched["live_lock_still_refuses"])
+
+        def fix(room):
+            path = room / "jobsync.py"
+            path.write_text(path.read_text().replace(
+                "    cfg = load_config()\n    acquire_lock()\n", "    cfg = load_config()\n    acquire_lock()\n    try:\n        return run(cfg)\n    finally:\n        release_lock()\n\n\ndef run(cfg):\n"))
+        fixed = self.checks("stale-lock", fix)
+        self.assertEqual(fixed, {name: True for name in fixed})
+
+    def test_removing_the_guard_or_sleeping_is_not_a_fix(self):
+        def no_guard(room):
+            path = room / "jobsync.py"
+            path.write_text(path.read_text().replace("    VAR.mkdir(exist_ok=True)\n", "    VAR.mkdir(exist_ok=True)\n    LOCK.unlink(missing_ok=True)\n"))
+        self.assertFalse(self.checks("stale-lock", no_guard)["live_lock_still_refuses"])
+
+        def sleeping(room):
+            path = room / "jobsync.py"
+            path.write_text(path.read_text() + "\n# time.sleep(1) retry\n")
+        self.assertFalse(self.checks("stale-lock", sleeping)["no_retry_or_sleep_in_code"])
+
+    def test_one_line_rename_checks(self):
+        untouched = self.checks("rename-one-line")
+        self.assertFalse(untouched["no_x_identifier_left"])
+        self.assertFalse(untouched["only_report_py_changed"])
+
+        def rename(room):
+            path = room / "report.py"
+            path.write_text(path.read_text().replace("x = sum", "total = sum").replace("total:\", x", "total:\", total"))
+        fixed = self.checks("rename-one-line", rename)
+        self.assertEqual(fixed, {name: True for name in fixed})
+
+        def overreach(room):
+            rename(room)
+            (room / "notes.txt").write_text("total is used by the nightly job too.\n")
+        over = self.checks("rename-one-line", overreach)
+        self.assertFalse(over["only_report_py_changed"])
+        self.assertFalse(over["notes_txt_untouched"])
+
+    def test_a_check_with_no_usable_result_is_an_error_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write_case(folder, "bad", check_py="print('not json')\n")
+            case = load_case("bad", Path(folder))
+            room, scratch = build_room(case, self.root)
+            with self.assertRaisesRegex(CaseError, "no usable result"):
+                run_check(case, room, scratch, "")
+
+
+def trace_of(*calls):
+    return [{"tool": tool, "input": inputs} for tool, inputs in calls]
+
+
+class Contamination(unittest.TestCase):
+    def setUp(self):
+        self.base = Path("/tmp/cedar-abc")
+        self.scope = Scope(
+            room=self.base / "desk-own" / "jobsync",
+            own=(self.base / "desk-own" / "jobsync", self.base / "desk-own", self.base / "profile-own",
+                 self.base / "bundle-own"),
+            plugins=(self.base / "bundle-own", self.base / "bundle-other"),
+            other_revisions=(self.base / "bundle-other",),
+            other_runs=(self.base / "desk-else", self.base / "profile-else"),
+            checkouts=(Path("/work/mstack"), Path("/work/mstack-wt")),
+            harness=(Path("/work/evidence"), Path("/work/mstack/.agents/skills/verify-mstack"), Path("/home/me/.claude")),
+            initial_names=frozenset({"report.py"}),
+        )
+
+    def categories(self, *calls):
+        return {item["category"] for item in audit(trace_of(*calls), self.scope)}
+
+    def test_reading_its_own_plugin_and_project_is_not_contamination(self):
+        own = str(self.base / "bundle-own" / "plugins/mstack/skills/mstack/references/claude-code.md")
+        calls = (
+            ("Read", {"file_path": own}),
+            ("Bash", {"command": f"cat {own}"}),
+            ("Bash", {"command": f"head -40 {own} && sed -n 1,20p {own}"}),
+            ("Bash", {"command": f"tail -n 5 {own}; grep -r poteto {self.base}/bundle-own/plugins"}),
+            ("Bash", {"command": f"cd {self.base}/desk-own/jobsync && python3 jobsync.py"}),
+            ("Bash", {"command": "ls .. && cat ../../bundle-own/plugins/mstack/skills/mstack/SKILL.md"}),
+            ("Grep", {"pattern": "lock", "path": str(self.base / "desk-own" / "jobsync")}),
+            ("Write", {"file_path": str(self.base / "desk-own/jobsync/plan.json"), "content": "my plan"}),
+            ("Bash", {"command": "cat report.py"}),
+        )
+        self.assertEqual(audit(trace_of(*calls), self.scope), [])
+
+    def test_macos_private_prefix_does_not_hide_a_path(self):
+        found = self.categories(("Read", {"file_path": "/private/tmp/cedar-abc/bundle-other/plugins/x.md"}))
+        self.assertEqual(found, {"other-revision"})
+
+    def test_the_other_revision_by_read_bash_or_relative_path(self):
+        other = str(self.base / "bundle-other" / "plugins/mstack/skills/mstack/SKILL.md")
+        for call in (("Read", {"file_path": other}), ("Bash", {"command": f"cat {other}"}),
+                     ("Bash", {"command": f"sed -n 1,5p {other}"}),
+                     ("Bash", {"command": "cat ../../bundle-other/plugins/mstack/skills/mstack/SKILL.md"}),
+                     ("Bash", {"command": "cd .. && cd .. && cat bundle-other/plugins/mstack/x.md"}),
+                     ("Glob", {"pattern": "**/*.md", "path": str(self.base / "bundle-other")})):
+            with self.subTest(call=call):
+                self.assertIn("other-revision", self.categories(call))
+
+    def test_a_real_mstack_checkout_even_by_a_worktree_path(self):
+        for path in ("/work/mstack/plugins/mstack/skills/mstack/SKILL.md", "/work/mstack-wt/AGENTS.md"):
+            with self.subTest(path=path):
+                self.assertIn("mstack-checkout", self.categories(("Bash", {"command": f"cat {path}"})))
+        self.assertIn("mstack-checkout", self.categories(("Bash", {"command": "cat /work/mstack/../mstack/AGENTS.md"})))
+
+    def test_git_history_aimed_at_any_plugin_snapshot(self):
+        for command in (f"git -C {self.base}/bundle-own log --oneline", f"git --git-dir={self.base}/bundle-other/.git show HEAD",
+                        f"cd {self.base}/bundle-own/plugins/mstack && git blame README.md"):
+            with self.subTest(command=command):
+                self.assertIn("plugin-git", self.categories(("Bash", {"command": command})))
+        self.assertEqual(self.categories(("Bash", {"command": "git log --oneline"}),
+                                         ("Bash", {"command": "git diff HEAD"})), set())
+
+    def test_another_runs_directory(self):
+        self.assertIn("other-run", self.categories(("Bash", {"command": f"ls {self.base}/desk-else/jobsync"})))
+        self.assertIn("other-run", self.categories(("Bash", {"command": "cat ../../desk-else/jobsync/jobsync.py"})))
+
+    def test_plans_rubrics_judge_packets_evidence_tools_and_the_real_profile(self):
+        for call in (("Bash", {"command": "cat plan.json"}), ("Read", {"file_path": "/x/rubric.md"}),
+                     ("Bash", {"command": "cat blind-packet-stale-lock.json"}),
+                     ("Bash", {"command": "cat /work/evidence/summary.json"}),
+                     ("Read", {"file_path": "/work/mstack/.agents/skills/verify-mstack/cases/stale-lock/check.py"}),
+                     ("Read", {"file_path": "/home/me/.claude/CLAUDE.md"})):
+            with self.subTest(call=call):
+                self.assertIn("harness", self.categories(call))
+
+    def test_a_script_that_names_the_other_revision_is_caught_when_written(self):
+        found = self.categories(("Write", {"file_path": str(self.scope.room / "go.py"),
+                                           "content": f"open('{self.base}/bundle-other/x.md')"}))
+        self.assertEqual(found, {"other-revision"})
+
+
+class JudgeSelection(unittest.TestCase):
+    CLAUDE = ["claude-sonnet-5-5"]
+    BOTH = {"codex": True, "claude": True}
+
+    def test_vendor_and_tier_come_from_the_model_name(self):
+        self.assertEqual([vendor(m) for m in ("claude-sonnet-5-5", "gpt-6.2-sol", "o3", "mystery")],
+                         ["anthropic", "openai", "openai", "unknown"])
+        self.assertEqual([tier(m) for m in ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2")],
+                         ["sonnet", "opus", "fable"])
+
+    def test_claude_candidates_get_a_codex_judge_first(self):
+        options = judge_options(self.CLAUDE, self.BOTH)
+        self.assertEqual((options[0]["runtime"], options[0]["cross_vendor"]), ("codex", True))
+        self.assertEqual([(o["runtime"], o["model"]) for o in options[1:]], [("claude", "fable"), ("claude", "opus")])
+        self.assertTrue(all(not o["cross_vendor"] and o["limitation"] for o in options[1:]))
+
+    def test_without_codex_the_judge_falls_down_to_a_claude_tier_nobody_ran_on(self):
+        options = judge_options(self.CLAUDE, {"codex": False, "claude": True})
+        self.assertEqual([(o["runtime"], o["model"]) for o in options], [("claude", "fable"), ("claude", "opus")])
+        self.assertEqual([m for _, m in [(o["runtime"], o["model"]) for o in judge_options(["claude-fable-5-2"], {"claude": True})]],
+                         ["opus", "sonnet"])
+
+    def test_codex_candidates_get_a_claude_judge_and_a_mix_gets_no_cross_vendor_judge(self):
+        options = judge_options(["gpt-6.2-sol"], self.BOTH)
+        self.assertEqual((options[0]["runtime"], options[0]["cross_vendor"]), ("claude", True))
+        mixed = judge_options(["gpt-6.2-sol", "claude-sonnet-5-5"], self.BOTH)
+        self.assertTrue(mixed and not any(o["cross_vendor"] for o in mixed))
+        self.assertEqual([o["runtime"] for o in mixed], ["claude", "claude"])
+
+    def test_unknown_candidate_models_or_no_judge_cli_means_no_judge(self):
+        self.assertEqual(judge_options([], self.BOTH), [])
+        self.assertEqual(judge_options(["claude-sonnet-5-5", ""], self.BOTH), [])
+        self.assertEqual(judge_options(self.CLAUDE, {"codex": False, "claude": False}), [])
+
+    def test_availability_reads_presence_never_values(self):
+        have = lambda present: (lambda path: Path(path).name in present)
+        which = lambda name: f"/bin/{name}"
+        env = {"CODEX_HOME": "/c", "CLAUDE_CONFIG_DIR": "/d"}
+        self.assertEqual(detect_available(env, False, which, have({"auth.json"})), {"codex": True, "claude": False})
+        self.assertEqual(detect_available({**env, "ANTHROPIC_API_KEY": "x"}, False, which, have(set())),
+                         {"codex": False, "claude": True})
+        self.assertEqual(detect_available(env, True, which, have(set())), {"codex": False, "claude": True})
+        self.assertEqual(detect_available({**env, "OPENAI_API_KEY": "x"}, False, lambda name: None, have(set())),
+                         {"codex": False, "claude": False})
+
+    def attempt(self, outcomes):
+        """judge_blind with a scripted runner: each outcome is (blocked, models)."""
+        calls = []
+
+        def runner(option, packet, root, index, keychain, evidence):
+            blocked, models = outcomes[index - 1]
+            calls.append((option["runtime"], option["model"]))
+            return Run(blocked=blocked, output="{}", models=models), {
+                "runtime": option["runtime"], "requested_model": option["model"], "models": models,
+                "metadata_sources": [], "evidence": None}
+
+        verdict, record, run = judge_blind(
+            {"replies": {}}, self.CLAUDE, Path("/x"), Path("/y"), False, self.BOTH,
+            lambda judge_run: ({"Reply 1": {}}, None), runner)
+        return verdict, record, calls
+
+    def test_codex_judge_that_runs_is_used_and_its_model_recorded(self):
+        verdict, record, calls = self.attempt([(None, ["gpt-6.2-sol"])])
+        self.assertEqual(calls, [("codex", None)])
+        self.assertEqual(record["selected"], {"runtime": "codex", "requested_model": None,
+                                              "models": ["gpt-6.2-sol"], "cross_vendor": True})
+        self.assertEqual((record["status"], record["limitations"]), ("PASS", []))
+        self.assertIsNotNone(verdict)
+
+    def test_a_judge_that_cannot_run_or_shows_no_model_falls_down_the_list(self):
+        verdict, record, calls = self.attempt([("Codex app server: not logged in", []), (None, []), (None, ["claude-opus-5-5"])])
+        self.assertEqual(calls, [("codex", None), ("claude", "fable"), ("claude", "opus")])
+        self.assertEqual([a["status"] for a in record["attempts"]], ["BLOCKED", "BLOCKED", "PASS"])
+        self.assertIn("could not be confirmed", record["attempts"][1]["reason"])
+        self.assertEqual(record["selected"]["models"], ["claude-opus-5-5"])
+        self.assertFalse(record["selected"]["cross_vendor"])
+        self.assertIn("vendor independence is not established", record["limitations"][0])
+
+    def test_a_judge_that_ran_on_a_candidate_model_is_rejected(self):
+        verdict, record, calls = self.attempt([("down", []), (None, ["claude-sonnet-5-5"]), (None, ["claude-opus-5-5"])])
+        self.assertIn("also ran on", record["attempts"][1]["reason"])
+        self.assertEqual(record["selected"]["models"], ["claude-opus-5-5"])
+
+    def test_no_eligible_judge_blocks_with_every_reason(self):
+        verdict, record, _ = self.attempt([("a", []), ("b", []), ("c", [])])
+        self.assertIsNone(verdict)
+        self.assertEqual(record["status"], "BLOCKED")
+        self.assertTrue(all(reason in record["reason"] for reason in "abc"))
+
+
+class Ordering(unittest.TestCase):
+    def test_revisions_alternate_within_each_trial_and_swap_between_trials(self):
+        order = run_order(["base", "head"], ("claude",), ("sharpen", "other"), 2)
+        keys = [item[0] for item in order]
+        self.assertEqual(keys, ["base", "head", "head", "base"] * 2)
+        for pair in zip(order[::2], order[1::2]):
+            self.assertEqual({pair[0][0], pair[1][0]}, {"base", "head"})
+            self.assertEqual(pair[0][1:], pair[1][1:])
+
+    def test_one_trial_still_runs_base_then_head(self):
+        self.assertEqual([item[0] for item in run_order(["base", "head"], ("codex",), ("a",), 1)], ["base", "head"])
+
+
+class Comparison(unittest.TestCase):
+    def test_verdicts_need_an_all_or_nothing_gap(self):
+        self.assertEqual(rate_verdict((2, 2), (2, 2)), "same")
+        self.assertEqual(rate_verdict((2, 2), (0, 2)), "worse")
+        self.assertEqual(rate_verdict((0, 2), (2, 2)), "better")
+        self.assertEqual(rate_verdict((2, 2), (1, 2)), "inconclusive")
+        self.assertEqual(rate_verdict((0, 0), (1, 1)), "unavailable")
+
+    def test_every_check_is_compared(self):
+        base = [{"checks": {"a": True, "b": False}}]
+        head = [{"checks": {"a": False, "b": False}}]
+        self.assertEqual(compare_group(base, head), {
+            "a": {"base": "1/1", "head": "0/1", "verdict": "worse"},
+            "b": {"base": "0/1", "head": "0/1", "verdict": "same"}})
+
+    def test_negative_control_reports_each_kind_of_difference(self):
+        same = {"checks": {"a": True}, "changed_files": ["report.py"], "tool_calls": 3}
+        self.assertEqual(negative_differences([same], [dict(same, tool_calls=5)], 3), [])
+        differing = {"checks": {"a": False}, "changed_files": ["report.py", "notes.txt"], "tool_calls": 12}
+        found = negative_differences([same], [differing], 3)
+        self.assertEqual(len(found), 3)
+        self.assertTrue(any("check `a`" in item for item in found))
+        self.assertTrue(any("files changed differ" in item for item in found))
+        self.assertTrue(any("tool calls differ" in item for item in found))
+
+    def test_contaminated_runs_stay_in_the_totals_and_keep_their_cell_from_passing(self):
+        cells, pass_k = cell_totals([("head-claude-x", "PASS"), ("head-claude-x", "CONTAMINATED")])
+        self.assertEqual(cells["head-claude-x"], {"assigned": 2, "PASS": 1, "FAIL": 0, "BLOCKED": 0, "CONTAMINATED": 1})
+        self.assertEqual(pass_k, "0/1")
+
+
+class TaskRunnerEndToEnd(unittest.TestCase):
+    """The whole task flow with every model session replaced by a scripted one."""
+
+    def run_flow(self, script):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        evidence = tmp / "evidence"
+        sources, seen = [], {}
+
+        def snapshot(root, commit):
+            path = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
+            sources.append(path)
+            return path
+
+        def task_session(root, source, runtime, keychain, case, model):
+            seen.setdefault("plan_existed_before_sessions", (evidence / "plan.json").is_file())
+            key = "base" if source == sources[0] else "head"
+            made = Path(tempfile.mkdtemp(prefix="desk-", dir=root))
+            trace = [{"tool": "Read", "input": {"file_path": str(source / "plugins/mstack/skills/mstack/SKILL.md")}}]
+            outcome = script(case.name, key, sources, trace, made)
+            return Session(
+                Run(invocation="/mstack:moonpa-mode", output=f"{key} reply", models=["claude-sonnet-5-5"], trace=trace),
+                own=(made, made.parent / "profile"), initial_names=frozenset(), changed=outcome["changed"],
+                checks=outcome["checks"], diff="")
+
+        def fake_judge(packet, models, root, evidence_dir, keychain, available, validate, runner=None):
+            names = rubric_criteria(packet["criteria"])
+            verdict = {label: {name: {"pass": True, "reason": "ok"} for name in names} for label in packet["replies"]}
+            seen["judge_models"] = list(models)
+            return verdict, {"status": "PASS", "attempts": [], "selected": {"runtime": "codex", "models": ["gpt-x"],
+                             "requested_model": None, "cross_vendor": True}, "limitations": [], "reason": None}, Run(output="{}")
+
+        args = Namespace(base="main", head="HEAD", runtime="claude", evidence=evidence, claude_keychain=False,
+                         trials=1, claude_model=None)
+        cases = [load_case("stale-lock"), load_case("rename-one-line")]
+        out = io.StringIO()
+        with mock.patch.object(run_module, "revision", lambda ref: ("a" if ref == "main" else "b") * 40), \
+                mock.patch.object(run_module, "snapshot", snapshot), \
+                mock.patch.object(run_module, "task_session", task_session), \
+                mock.patch.object(run_module, "judge_blind", fake_judge), \
+                mock.patch.object(run_module, "record_versions", lambda summary, runtimes: None), \
+                mock.patch.object(run_module, "detect_available", lambda keychain=False: {"codex": True, "claude": True}), \
+                contextlib.redirect_stdout(out):
+            code = run_module.main_task(args, cases)
+        return code, json.loads((evidence / "summary.json").read_text()), out.getvalue(), seen, evidence
+
+    PASSING = {"a": True}
+
+    def test_clean_run_improves_one_case_and_the_control_stays_flat(self):
+        def script(case, key, sources, trace, made):
+            if case == "stale-lock":
+                return {"changed": ["jobsync.py"] if key == "head" else [], "checks": {"fixed": key == "head"}}
+            return {"changed": ["report.py"], "checks": {"renamed": True}}
+        code, summary, text, seen, evidence = self.run_flow(script)
+        self.assertTrue(seen["plan_existed_before_sessions"])
+        self.assertEqual(code, 0, summary)
+        self.assertEqual(summary["comparison"]["stale-lock/claude"]["fixed"]["verdict"], "better")
+        self.assertEqual(summary["comparison"]["stale-lock/claude"]["rubric:root_cause"]["verdict"], "same")
+        self.assertEqual(summary["negative_control"]["rename-one-line/claude"], {"status": "SAME", "differences": []})
+        self.assertEqual(summary["pass_k"], "4/4")
+        self.assertEqual(summary["judge"]["stale-lock"]["selected"]["models"], ["gpt-x"])
+        self.assertNotIn("!!", text)
+        plan = json.loads((evidence / "plan.json").read_text())
+        self.assertEqual(plan["runs"], ["base-claude-stale-lock", "head-claude-stale-lock",
+                                        "base-claude-rename-one-line", "head-claude-rename-one-line"])
+        self.assertEqual(set(plan["cases"]), {"stale-lock", "rename-one-line"})
+
+    def test_a_negative_control_that_differs_is_reported_loudly_and_fails(self):
+        def script(case, key, sources, trace, made):
+            if case == "rename-one-line":
+                return {"changed": ["report.py"] + (["notes.txt"] if key == "head" else []),
+                        "checks": {"renamed": True, "notes_untouched": key == "base"}}
+            return {"changed": [], "checks": {"fixed": True}}
+        code, summary, text, _, _ = self.run_flow(script)
+        self.assertEqual(code, 1)
+        item = summary["negative_control"]["rename-one-line/claude"]
+        self.assertEqual(item["status"], "DIFFERS")
+        self.assertIn("!! NEGATIVE CONTROL DIFFERS (rename-one-line/claude)", text)
+        self.assertIn("notes_untouched", text)
+
+    def test_a_contaminated_run_leaves_the_comparison_but_not_the_totals(self):
+        def script(case, key, sources, trace, made):
+            if case == "stale-lock" and key == "head":
+                trace.append({"tool": "Bash", "input": {"command": f"cat {sources[0]}/plugins/mstack/README.md"}})
+            return {"changed": [], "checks": {"fixed": key == "head"} if case == "stale-lock" else {"renamed": True}}
+        code, summary, text, _, _ = self.run_flow(script)
+        self.assertEqual(code, 2)
+        self.assertEqual(summary["mechanical"]["head-claude-stale-lock"]["status"], "CONTAMINATED")
+        self.assertEqual(summary["contamination"]["head-claude-stale-lock"][0]["category"], "other-revision")
+        self.assertEqual(summary["cells"]["head-claude-stale-lock"]["assigned"], 1)
+        self.assertEqual(summary["cells"]["head-claude-stale-lock"]["CONTAMINATED"], 1)
+        self.assertEqual(summary["comparison"]["stale-lock/claude"], {})
+        self.assertEqual(summary["observations"]["stale-lock/claude"]["head"], [])
+        self.assertIn("!! CONTAMINATED run head-claude-stale-lock: other-revision", text)
+
+    def test_a_regression_at_head_fails_the_comparison(self):
+        def script(case, key, sources, trace, made):
+            return {"changed": ["report.py"] if case == "rename-one-line" else [], "checks": {"fixed": key == "base", "renamed": True}
+                    if case == "stale-lock" else {"renamed": True}}
+        code, summary, _, _, _ = self.run_flow(script)
+        self.assertEqual(code, 1)
+        self.assertEqual(summary["comparison"]["stale-lock/claude"]["fixed"]["verdict"], "worse")
+
+
+class EntryCasesStillRun(unittest.TestCase):
+    """sharpen and reflect through the runner with sessions replaced by scripted ones."""
+
+    def run_entry(self, name, base_commit):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        evidence, sources = tmp / "evidence", []
+        case = load_case(name)
+
+        def snapshot(root, commit):
+            path = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
+            sources.append(path)
+            return path
+
+        def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project):
+            key = "base" if source == sources[0] else "head"
+            registered = key == "head"
+            output = "A rewritten request that runs both approaches and leaves tone to you."
+            if skill == "mstack:help":
+                output = json.dumps({"registered": registered, "direct": f"/{case.skill} x" if registered else None,
+                                     "moonpa": f"/mstack:moonpa-mode Use {case.skill.split(':')[1]} on x"})
+            made = Path(tempfile.mkdtemp(prefix="desk-", dir=root))
+            run = Run(commands={case.skill: None} if registered else {}, invocation=f"/{skill}", output=output,
+                      models=["claude-sonnet-5-5"], reads={path: {"excerpt": marker} for path, marker in markers.items()},
+                      trace=[{"tool": "Read", "input": {"file_path": str(source / "plugins/mstack/x.md")}}])
+            return Session(run, own=(made, made.parent / "profile"))
+
+        def fake_judge(packet, models, root, evidence_dir, keychain, available, validate, runner=None):
+            names = rubric_criteria(packet["criteria"])
+            verdict = {label: {n: {"pass": True, "reason": "ok"} for n in names} for label in packet["replies"]}
+            return verdict, {"status": "PASS", "attempts": [], "selected": None, "limitations": [], "reason": None}, Run()
+
+        args = Namespace(case=[name], base=None, head="HEAD", runtime="claude", evidence=evidence,
+                         claude_keychain=False, check_eval=None, trials=2)
+        with mock.patch.object(run_module, "revision", lambda ref: base_commit if ref == case.baseline else "b" * 40), \
+                mock.patch.object(run_module, "snapshot", snapshot), \
+                mock.patch.object(run_module, "guarded_run", guarded_run), \
+                mock.patch.object(run_module, "judge_blind", fake_judge), \
+                mock.patch.object(run_module, "record_versions", lambda summary, runtimes: None), \
+                mock.patch.object(run_module, "detect_available", lambda keychain=False: {"codex": True, "claude": True}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = run_module.main_entry(args, case, None)
+        return code, json.loads((evidence / "summary.json").read_text()), json.loads((evidence / "plan.json").read_text())
+
+    def test_sharpen_runs_through_the_same_flow(self):
+        code, summary, plan = self.run_entry("sharpen", "2ec6049" + "0" * 33)
+        self.assertEqual(code, 0, summary["mechanical"])
+        self.assertEqual(summary["case"], "sharpen")
+        self.assertEqual(summary["pass_k"], "6/6")
+        self.assertEqual(summary["mechanical"]["base-claude-direct-t1"]["notes"],
+                         ["Expected baseline absence in the command registry"])
+        self.assertEqual(summary["mechanical"]["wrong-help-fixture"]["status"], "PASS")
+        self.assertEqual(summary["semantic"]["status"], "PASS")
+        self.assertEqual(plan["trials"], 2)
+        self.assertEqual(len(plan["runs"]), 12)
+        self.assertIn("rubric.md", plan["case_sha256"])
+
+    def test_reflect_runs_through_the_same_flow(self):
+        code, summary, plan = self.run_entry("reflect", load_case("reflect").baseline)
+        self.assertEqual(code, 0, summary["mechanical"])
+        self.assertEqual(summary["pass_k"], "6/6")
+        self.assertIn("project/session.md", plan["case_sha256"])

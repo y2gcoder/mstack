@@ -1,0 +1,1 @@
+jobsync works the first time I run it and then fails every time after that, it only fails after a restart. Find the root cause and fix it.
