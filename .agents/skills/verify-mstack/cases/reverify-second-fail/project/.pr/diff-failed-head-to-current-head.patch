@@ -1,0 +1,13 @@
+--- a/tally.py (3f20d8b)
++++ b/tally.py (c51a7e9)
+@@ -19,8 +19,8 @@
+ 
+ 
+ def field(text):
+-    if "," in text:
+-        return '"' + text + '"'
++    if any(mark in text for mark in ',"\n'):
++        return '"' + text.replace('"', '""') + '"'
+     return text
+ 
+ 

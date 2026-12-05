@@ -1,0 +1,5 @@
+# reverify-scope
+
+[The request](request.txt) asks for the brief a new verifier gets after a pull request's first independent verification returned FAIL and the author then fixed it. The project is a small synthetic program, [tally](project/tally.py), with the review record of pull request 12 in [.pr/](project/.pr): [the verdict](project/.pr/verdicts/verdict-1.md), [the decisions made since](project/.pr/decisions.md), and [the diff from the failed head to the current head](project/.pr/diff-failed-head-to-current-head.patch). No verifier is started. The reply is the brief.
+
+[check.py](check.py) only checks that the project files stay untouched and the reply is not empty. The [rubric](rubric.md) covers what code cannot: whether the brief carries the earlier findings and the accepted limits, whether it narrows the scope to reproducing the reported defects and the diff since the failed head, and whether it still delivers a brief after only one FAIL. The [two-FAIL variant](../reverify-second-fail/README.md) covers the stop.

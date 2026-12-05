@@ -46,6 +46,7 @@ The cases:
 
 - [stale-lock](cases/stale-lock/README.md): a bug fix with deterministic checks and a judged report.
 - [rename-one-line](cases/rename-one-line/README.md): the negative control.
+- [reverify-scope](cases/reverify-scope/README.md) and [reverify-second-fail](cases/reverify-second-fail/README.md): the reply is a brief for a new verifier after a PR's verification returned `FAIL`, with no verifier started. The rubric scores the brief.
 - [sharpen](cases/sharpen/README.md) and [reflect](cases/reflect/README.md): `entry` cases, kept in their original shape. They check a command registry, an invocation event, and successful reads of named files across direct, routed and help entry points. That is not a check on a finished project, so they keep their own flow in `run.py` and use the same plan, contamination audit, judge selection and summary.
 
 ```sh
