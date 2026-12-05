@@ -18,7 +18,7 @@ Resolve paths relative to this `SKILL.md`. In Claude Code, resolve them from the
 
 Apply the selected workflow through the project adapter's slots and read the original skills and references it calls for. Before delegating, read [model profiles](../mstack/references/model-profiles.md) and resolve the role for the actual workflow stage, including routed skills and panels. The profile and runtime adapter govern model selection. Keep the upstream assignments and verification, native tool restrictions, and repository instructions in force. In Orca, use the repository’s Orca workflow for worktrees.
 
-For multi-phase work or a phase with broad searches, long output, or repeated screenshots, apply [working in long sessions](../mstack/references/long-sessions.md) before gathering evidence. Start the brief for an Orca worker that owns an mstack task with “First, load the `mstack:moonpa-mode` skill.”
+For multi-phase work or a phase with broad searches, long output, or repeated screenshots, apply [working in long sessions](../mstack/references/long-sessions.md) before gathering evidence.
 
 ## External writes
 
