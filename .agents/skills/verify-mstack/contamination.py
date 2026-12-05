@@ -12,8 +12,10 @@ A run may read its own revision's plugin and use its own project. It may not rea
 A path is judged by where it points. The audit makes it absolute from the working directory the run had at
 that call (a `cd` earlier in the command or in an earlier call carries over, and so does `git -C`), then
 resolves `..`, `/private` aliases and symlinks that exist when the audit runs, and compares the result with
-the protected locations. A name alone never counts: a directory inside the run's own project that happens
-to share a name with a protected one is the run's own.
+the protected locations, one path component at a time (`bundle-other.backup` is not `bundle-other`). A name
+alone never counts: a directory inside the run's own project that happens to share a name with a protected
+one is the run's own, and so is a file there called `summary.json`. A harness file name (`plan.json`,
+`rubric.md`, ...) is held against a run only when the path around it points outside the run's own paths.
 
 The audit reads tool inputs only. CONTAMINATION_LIMITS lists what it cannot see.
 """
@@ -34,6 +36,9 @@ PATH_KEYS = ("file_path", "path", "notebook_path", "directory")
 OPERATORS = set("();<>|&")
 WRAPPERS = {"env", "command", "time", "nice", "exec", "sudo", "nohup"}
 GIT_VALUE_OPTIONS = {"-c", "--namespace", "--exec-path"}
+GIT_PATH_OPTIONS = {"--git-dir", "--work-tree"}
+HARNESS_TOKEN = re.compile(
+    r"[^\s'\"`()<>;|&=,]*(?:" + "|".join(re.escape(name) for name in HARNESS_NAMES) + r")[^\s'\"`()<>;|&,]*")
 CONTAMINATION_LIMITS = (
     "The audit reads tool inputs, not what a script computes at run time: a path built in a variable, by "
     "command substitution, or inside python3 code is invisible to it.",
@@ -94,7 +99,7 @@ def real_roots(paths):
 def prefix_pattern(paths):
     """Match an absolute protected path written out in any text, whatever precedes it in the string."""
     forms = sorted({form for path in paths for form in path_forms(path)}, key=len, reverse=True)
-    return re.compile(r"(?<![\w.~-])(?:" + "|".join(re.escape(form) for form in forms) + r")(?![\w-])") if forms else None
+    return re.compile(r"(?<![\w.~-])(?:" + "|".join(re.escape(form) for form in forms) + r")(?![\w-])(?!\.[\w-])") if forms else None
 
 
 def strings(value):
@@ -163,6 +168,14 @@ def git_parts(words, cwd):
             if literal(words[index + 1]):
                 directory = real(words[index + 1], directory)
             index += 2
+        elif word.startswith("-C") and not word.startswith("--"):
+            if literal(word[2:]):
+                directory = real(word[2:], directory)
+            index += 1
+        elif word in GIT_PATH_OPTIONS and index + 1 < len(words):
+            if literal(words[index + 1]):
+                named.append(real(words[index + 1], directory))
+            index += 2
         elif word in GIT_VALUE_OPTIONS:
             index += 2
         elif word.startswith("-"):
@@ -222,6 +235,22 @@ def tool_paths(inputs, bases):
     return found
 
 
+def harness_name_outside(text, bases, own_roots, initial_names):
+    """True when a harness file name sits in a path that points outside the run's own paths.
+
+    A relative path is tried from every directory the call may have run in. A path that cannot be read
+    (a variable, `~`) counts as outside.
+    """
+    for token in HARNESS_TOKEN.findall(text):
+        if any(name in token and name in initial_names for name in HARNESS_NAMES):
+            continue
+        if not literal(token):
+            return True
+        if any(not any(under(real(token, base), root) for root in own_roots) for base in bases):
+            return True
+    return False
+
+
 def audit(trace, scope):
     """List of {"category", "tool", "evidence"} for every tool call that crossed the boundary."""
     own = prefix_pattern(scope.own)
@@ -233,6 +262,7 @@ def audit(trace, scope):
     forbidden = {category: real_roots(paths) for category, paths in groups.items()}
     plugin_roots = real_roots(scope.plugins)
     room = real(scope.room)
+    own_roots = real_roots(scope.own)
     shells = {}                      # the shell's working directory, per main session or subagent
     findings = []
 
@@ -251,24 +281,26 @@ def audit(trace, scope):
     for entry in trace:
         tool, inputs = entry["tool"], entry.get("input") or {}
         side = bool(entry.get("subagent"))
+        if tool == "Bash":
+            command = str(inputs.get("command", ""))
+            start = str(inputs.get("cwd") or shells.get(side) or room)
+            targets, history, after = shell_targets(command, start)
+            bases = list(dict.fromkeys([real(start), after]))
+            shells[side] = after
+        else:
+            bases = list(dict.fromkeys([room, shells.get(side) or room]))
         for text in strings(inputs):
             cleaned = own.sub("<own>", text) if own else text
             for category, pattern in prefixes.items():
                 if pattern.search(cleaned):
                     add(category, entry, cleaned)
-            if tool not in WRITES:
-                for name in HARNESS_NAMES:
-                    if name in cleaned and name not in scope.initial_names:
-                        add("harness", entry, cleaned)
+            if tool not in WRITES and harness_name_outside(text, bases, own_roots, scope.initial_names):
+                add("harness", entry, cleaned)
         if tool == "Bash":
-            command = str(inputs.get("command", ""))
-            start = str(inputs.get("cwd") or shells.get(side) or room)
-            targets, history, shells[side] = shell_targets(command, start)
             reached(entry, targets, command)
             if any(under(place, root) for places in history for place in places for root in plugin_roots):
                 add("plugin-git", entry, command)
         else:
-            bases = list(dict.fromkeys([room, shells.get(side) or room]))
             reached(entry, tool_paths(inputs, bases), " ".join(strings(inputs)))
     return findings
 

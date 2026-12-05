@@ -15,12 +15,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from blinding import blind_answer, blind_leaks
 from cases import (
     CaseError, build_room, case_hashes, changed_paths, diff_text, list_cases, load_case, project_files,
     run_check,
 )
 from contamination import (
-    CONTAMINATION_LIMITS, Scope, audit, checkout_roots, path_forms, real, shell_targets, strings, under,
+    CONTAMINATION_LIMITS, Scope, audit, checkout_roots, real, shell_targets, strings, under,
 )
 from judge import JUDGE_POLICY, detect_available, judge_blind
 from runtimes import (
@@ -28,7 +29,7 @@ from runtimes import (
 )
 
 HARNESS = Path(__file__).resolve().parent
-HARNESS_FILES = ("run.py", "runtimes.py", "cases.py", "contamination.py", "judge.py")
+HARNESS_FILES = ("run.py", "runtimes.py", "cases.py", "contamination.py", "judge.py", "blinding.py")
 CASE = HARNESS / "cases" / "sharpen"
 SHARPEN = "mstack:sharpen"
 REFLECT = "mstack:reflect"
@@ -289,58 +290,6 @@ def check_route(run, skill, paths):
     return ("FAIL" if failures else "PASS"), failures
 
 
-SYSTEM_DIRS = r"(?:Users|private|var|tmp|home|opt|etc|root|mnt|srv|usr|Volumes)"
-ABSOLUTE_PATH = re.compile(rf"(?<![\w.~-])/{SYSTEM_DIRS}/[^\s`'\")\]>,;]*")
-HOME_PATH = re.compile(r"(?<![\w.])~/[^\s`'\")\]>,;]*")
-SOURCE_WORD = re.compile(r"[\w$@~./:-]*(?:mstack|moonpa|pstack|poteto)[\w./:@-]*", re.IGNORECASE)
-COMMIT = re.compile(r"(?<![0-9a-zA-Z])[0-9a-f]{7,64}(?![0-9a-zA-Z])")
-TAG = re.compile(r"(?<![\w.])v\d+\.\d+\.\d+(?:-[\w.]+)?(?![\w])")
-MODEL = re.compile(
-    r"claude-[\w.-]+|gpt-[\w.-]+|\b(?:Codex|Claude(?: Code)?|OpenAI|Anthropic|Sonnet|Opus|Haiku|Fable)\b|\bGPT\b",
-    re.IGNORECASE)
-LEAK_PATTERNS = (
-    ("name", re.compile(r"mstack|moonpa|pstack|poteto", re.IGNORECASE)),
-    ("commit", COMMIT),
-    ("tag", re.compile(r"(?<![\w.])v\d+\.\d+\.\d+")),
-    ("path", re.compile(rf"(?<![\w.~-])/{SYSTEM_DIRS}/|(?<![\w.])~/")),
-    ("model", re.compile(r"claude-|gpt-|\b(?:codex|claude|openai|anthropic|sonnet|opus|haiku|fable)\b", re.IGNORECASE)),
-)
-
-
-def mask_tail(match, label="[redacted]"):
-    """Replace a matched word but leave the sentence punctuation that trailed it."""
-    tail = re.search(r"[.:/-]+$", match.group(0))
-    return label + (tail.group(0) if tail else "")
-
-
-def blind_answer(answer, root):
-    """A reply with everything that shows which revision, tool, model or machine produced it removed.
-
-    Applied the same way to every reply of both revisions: the names mstack, moonpa, pstack and poteto in
-    any word (slash commands and skill names included), commit ids of seven or more hex digits, `vN.N.N`
-    tags, absolute paths (the runner's temporary root, /Users, /private, /var, /tmp, /home and a few more)
-    and model names.
-    """
-    route = r"(?<![\w-])(?:[$/]?mstack:[\w-]+|moonpa[- ]mode)\b"
-    answer = re.sub(
-        rf"(?im)^[ \t]*(?:I )?(?:used|ran|invoked|using|via) `?{route}`?"
-        r"(?: to run (?:reflect|sharpen))?\.?[ \t]*(?:\n|$)", "", answer,
-    )
-    answer = re.sub(r"(?im)^\*\*How this ran[.:]?\*\*[^\n]*\n*", "", answer)
-    for form in sorted(path_forms(root), key=len, reverse=True):
-        answer = re.sub(re.escape(form) + r"[^\s`'\")]*", "[local path]", answer)
-    answer = HOME_PATH.sub("[local path]", ABSOLUTE_PATH.sub("[local path]", answer))
-    answer = SOURCE_WORD.sub(mask_tail, answer)
-    answer = COMMIT.sub("[redacted]", TAG.sub("[redacted]", answer))
-    answer = MODEL.sub("[redacted]", answer)
-    return answer.strip()
-
-
-def blind_leaks(text):
-    """Kinds of provenance still in a text: name, commit, tag, path, model. [] when it is clean."""
-    return [kind for kind, pattern in LEAK_PATTERNS if pattern.search(text)]
-
-
 def valid_verdict(verdict, labels, criteria):
     return verdict.keys() == set(labels) and all(
         isinstance(scores, dict) and scores.keys() == set(criteria)
@@ -360,10 +309,9 @@ def attest_blind(root, evidence, runs, replies, request, case, keychain, suffix=
     secrets.SystemRandom().shuffle(shuffled)
     mapping = {f"Reply {i}": key for i, key in enumerate(shuffled, 1)}
     answers = {label: blind_answer(replies[key], root) for label, key in mapping.items()}
-    packet = {"request": blind_answer(request, root), "criteria": blind_answer(case.rubric.read_text(), root),
-              "replies": answers}
+    packet = {"request": request, "criteria": case.rubric.read_text(), "replies": answers}
     save(evidence, f"blind-packet{suffix}.json", packet)
-    leaked = blind_leaks("\n".join(strings(packet)))
+    leaked = blind_leaks("\n".join(strings(packet)), root)
     models = [model for key in replies for model in runs[key].models]
     unknown = any(not runs[key].models for key in replies)
     if available is None:
@@ -623,6 +571,9 @@ def record_versions(summary, runtimes):
 def report(summary, evidence):
     """The lines a person should see without opening summary.json."""
     for group, item in summary.get("negative_control", {}).items():
+        if item["status"] == "BLOCKED" and item.get("failing"):
+            print(f"!! NEGATIVE CONTROL CHECK FAILS ({group}): " + ", ".join(
+                f"`{name}`" for name in item["failing"]) + " failed at the revision that ran; the other has no valid run")
         if item["status"] == "DIFFERS":
             print(f"!! NEGATIVE CONTROL DIFFERS ({group}): " + "; ".join(item["differences"]))
         if item["status"] == "BROKEN":
@@ -791,6 +742,11 @@ def compare(summary, cases, runtimes, trials, observed):
                 if case.negative:
                     summary["negative_control"][group] = {
                         "status": "BLOCKED", "differences": [], "reason": "A revision has no valid run"}
+                    # a check that failed on the side that did run is settled, whatever the other side did
+                    failing = sorted({name for items in sides.values() for item in items
+                                      for name, passed in item["checks"].items() if not passed})
+                    if failing:
+                        summary["negative_control"][group]["failing"] = failing
                 continue
             summary["comparison"][group] = compare_group(sides["base"], sides["head"])
             for key, items in sides.items():
@@ -816,8 +772,9 @@ def task_status_total(summary):
     """(overall status, the reasons behind it) from the cells, the comparison, the controls and the judge.
 
     BLOCKED: a needed run did not run, a run is contaminated, or the judge could not settle.
-    FAIL: something is worse at head, a negative control differs or fails a check, or a run failed to invoke the
-      skill. FAIL outranks BLOCKED because a regression stands whatever else did not run.
+    FAIL: something is worse at head, a negative control differs or fails a check (also when the other revision
+      has no valid run), or a run failed to invoke the skill. FAIL outranks BLOCKED because a regression or a
+      failed check stands whatever else did not run.
     PASS+NOTES: nothing got worse, but a check or criterion fails at both revisions, a result is inconclusive,
       a run could run nothing, or the judge has a limitation.
     PASS: none of the above. A check that fails in a cell does not by itself change the overall status.
@@ -834,6 +791,10 @@ def task_status_total(summary):
     for group, item in summary["negative_control"].items():
         if item["status"] == "BLOCKED":
             blocked.append(f"{group}: negative control has no valid run at a revision")
+            if item.get("failing"):
+                fail.append(f"{group}: negative control checks fail at the revision that ran: "
+                            + ", ".join(f"`{name}`" for name in item["failing"])
+                            + " (the comparison cannot be trusted)")
         elif item["status"] == "DIFFERS":
             fail.append(f"{group}: negative control differs: " + "; ".join(item["differences"]))
         elif item["status"] == "BROKEN":

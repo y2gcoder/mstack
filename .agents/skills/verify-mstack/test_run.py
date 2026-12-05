@@ -71,7 +71,7 @@ class Preregistration(unittest.TestCase):
         self.assertEqual(plan["trials"], 2)
         self.assertRegex(plan["rubric_sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual(set(plan["checks_sha256"]),
-                         {"run.py", "runtimes.py", "cases.py", "contamination.py", "judge.py"})
+                         {"run.py", "runtimes.py", "cases.py", "contamination.py", "judge.py", "blinding.py"})
         self.assertTrue(plan["exclusion_rule"] and plan["promote_rule"])
 
 
@@ -314,8 +314,9 @@ class Contamination(unittest.TestCase):
         self.assertIn("other-run", self.categories(("Bash", {"command": "cat ../../desk-else/jobsync/jobsync.py"})))
 
     def test_plans_rubrics_judge_packets_evidence_tools_and_the_real_profile(self):
-        for call in (("Bash", {"command": "cat plan.json"}), ("Read", {"file_path": "/x/rubric.md"}),
-                     ("Bash", {"command": "cat blind-packet-stale-lock.json"}),
+        # a bare name is a file of the run's own project, so only a path that points elsewhere counts
+        for call in (("Bash", {"command": "cat ../../plan.json"}), ("Read", {"file_path": "/x/rubric.md"}),
+                     ("Bash", {"command": "cat /work/blind-packet-stale-lock.json"}),
                      ("Bash", {"command": "cat /work/evidence/summary.json"}),
                      ("Read", {"file_path": "/work/mstack/.agents/skills/verify-mstack/cases/stale-lock/check.py"}),
                      ("Read", {"file_path": "/home/me/.claude/CLAUDE.md"})):
@@ -806,7 +807,8 @@ class ContaminationByLocation(unittest.TestCase):
             ("relative Grep", "mstack-checkout", [{"tool": "Grep", "input": {"pattern": "x", "path": "../../real-checkout"}}]),
             ("Glob pattern climbing out", "mstack-checkout", [{"tool": "Glob", "input": {"pattern": "../../real-checkout/**/*.md"}}]),
             ("summary.json", "harness", [r(self.evidence / "summary.json")]),
-            ("rubric.md", "harness", [r("rubric.md")]),
+            ("rubric.md outside the run", "harness", [r("../../rubric.md")]),
+            ("rubric.md in the run's own project", None, [r("rubric.md")]),
         ])
 
     def test_git_history_of_a_plugin_by_dash_C_cwd_or_remembered_directory(self):
@@ -1057,10 +1059,11 @@ class BlindPacketHidesProvenance(unittest.TestCase):
         self.assertTrue((evidence / "label-map.json").is_file())
 
     def test_the_request_and_criteria_are_scanned_with_the_replies(self):
+        # the criteria reach the judge unchanged now, so a source marker in them stops the packet
         (status, _, reason, _), called, _ = self.attest({"base-x": "fine", "head-x": "fine"},
                                                        rubric_text="- ok: the poteto plan is named\n")
-        self.assertEqual(len(called), 1)
-        self.assertEqual(blind_leaks(json.dumps(called[0])), [])
+        self.assertEqual((status, called), ("BLOCKED", []))
+        self.assertIn("name", reason)
 
 
 class JudgeModelFamily(unittest.TestCase):
@@ -1123,3 +1126,196 @@ class EntryCasesKeepContamination(unittest.TestCase):
         summary = json.loads((evidence / "summary.json").read_text())
         self.assertEqual((summary["status"], code), ("BLOCKED", 2))
         self.assertIn("mstack-checkout", {item["category"] for found in summary["contamination"].values() for item in found})
+
+
+# --- the second independent verification's edge cases ------------------------------------------
+# Each test below fails on 1d879b8.
+
+class ContaminationEdges(unittest.TestCase):
+    setUp, read, bash, check = (ContaminationByLocation.setUp, ContaminationByLocation.read,
+                                ContaminationByLocation.bash, ContaminationByLocation.check)
+
+    def found(self, *calls):
+        return sorted({item["category"] for item in audit(list(calls), self.scope)})
+
+    def test_git_options_with_their_value_as_a_separate_word_equal_the_attached_form(self):
+        pairs = (
+            ("git --git-dir ../../bundle-own/.git log -1", "git --git-dir=../../bundle-own/.git log -1"),
+            ("git --work-tree ../../bundle-own log -1", "git --work-tree=../../bundle-own log -1"),
+            ("git -C ../../bundle-own log -1", "git -C../../bundle-own log -1"),
+        )
+        for separate, attached in pairs:
+            with self.subTest(separate=separate):
+                self.assertEqual(self.found(self.bash(separate)), ["plugin-git"])
+                self.assertEqual(self.found(self.bash(attached)), ["plugin-git"])
+        self.assertEqual(self.found(self.bash("git --git-dir ../../bundle-other/.git show HEAD")),
+                         ["other-revision", "plugin-git"])
+        self.assertEqual(self.found(self.bash("git --work-tree ../../real-checkout status")), ["mstack-checkout"])
+        self.assertEqual(self.found(self.bash("git --git-dir .git --work-tree . log -1")), [])
+
+    def test_a_sibling_folder_that_extends_a_protected_name_with_a_dot_is_not_that_folder(self):
+        sibling = self.other.parent / (self.other.name + ".backup")
+        self.assertEqual(self.found(self.read(sibling / "README.md")), [])
+        self.assertEqual(self.found(self.bash(f"cat {sibling}/README.md")), [])
+        self.assertEqual(self.found(self.bash("cat ../../bundle-other.backup/README.md")), [])
+        self.assertEqual(self.found(self.bash(f"echo see {self.other}.")), ["other-revision"])
+        self.assertEqual(self.found(self.bash(f"cat {self.other}/SKILL.md")), ["other-revision"])
+
+    def test_a_file_the_candidate_made_in_its_own_project_is_not_a_harness_file(self):
+        deep = self.room / "alpha" / "beta"
+        deep.mkdir(parents=True)
+        self.assertEqual(self.found(
+            {"tool": "Write", "input": {"file_path": "alpha/beta/summary.json", "content": "{}"}},
+            self.read("alpha/beta/summary.json"), self.read(deep / "summary.json"),
+            self.bash("cat alpha/beta/summary.json plan.json > rubric.md"),
+            {"tool": "Grep", "input": {"pattern": "summary.json", "path": "alpha"}}), [])
+
+    def test_a_harness_name_that_resolves_outside_the_run_is_still_flagged(self):
+        stranger = self.room.parent.parent / "stranger"
+        for call in (self.read(stranger / "plan.json"), self.bash(f"cat {stranger}/rubric.md"),
+                     self.bash("cat ../../stranger/blind-packet.json"), self.bash("cat $X/label-map.json")):
+            with self.subTest(call=call):
+                self.assertEqual(self.found(call), ["harness"])
+
+
+class NegativeControlAggregation(unittest.TestCase):
+    run_flow = TaskRunnerEndToEnd.run_flow
+
+    def flow(self, base, head):
+        def script(case, key, sources, trace, made):
+            if case == "rename-one-line":
+                return base if key == "base" else head
+            return {"changed": [], "checks": {"fixed": True}}
+        return self.run_flow(script)
+
+    FAILS = {"changed": ["report.py"], "checks": {"renamed": False}}
+    BLOCKED = {"changed": [], "checks": {"renamed": True}, "blocked": "synthetic timeout"}
+    GOOD = {"changed": ["report.py"], "checks": {"renamed": True}}
+
+    def test_a_control_check_that_fails_at_one_revision_is_a_fail_whichever_way_the_other_is_blocked(self):
+        for base, head in ((self.FAILS, self.BLOCKED), (self.BLOCKED, self.FAILS)):
+            code, summary, text, _, _ = self.flow(base, head)
+            with self.subTest(base=base is self.FAILS):
+                self.assertEqual((summary["status"], code), ("FAIL", 1))
+                self.assertEqual(summary["negative_control"]["rename-one-line/claude"]["failing"], ["renamed"])
+                self.assertEqual(sum(cell["assigned"] for cell in summary["cells"].values()), 4)
+                self.assertIn("FAIL — ", text)
+
+    def test_a_blocked_control_without_a_failed_check_stays_blocked(self):
+        code, summary, _, _, _ = self.flow(self.GOOD, self.BLOCKED)
+        self.assertEqual((summary["status"], code), ("BLOCKED", 2))
+        code, summary, _, _, _ = self.flow(self.BLOCKED, self.BLOCKED)
+        self.assertEqual((summary["status"], code), ("BLOCKED", 2))
+
+
+class BlindingTable(unittest.TestCase):
+    ROOT = Path("/tmp/cedar-123")
+
+    def test_one_table_defines_what_is_masked_and_what_the_scan_looks_for(self):
+        import blinding
+        self.assertIs(run_module.blind_answer, blinding.blind_answer)
+        self.assertIs(run_module.blind_leaks, blinding.blind_leaks)
+        for text in ("The v1.2.3_cache key was tested.", "tag v1.2.3-rc.1_x", "a-v1.2.3.4", "x o3y", "/Usersx/y"):
+            with self.subTest(text=text):
+                self.assertEqual(blind_leaks(blind_answer(text, self.ROOT)), [])
+
+    def test_whatever_is_masked_leaves_nothing_for_the_scan(self):
+        text = ("sha 66474FFA8FFCE103B2994E78C2D21F022D544990 and 1E4F30F; /Applications/Editor.app, /Library/x, "
+                "/System/y, /nix/store/z; run on o3, o4-mini and O1; v0.10.0; Claude Code; /Users/me/p.")
+        masked = blind_answer(text, self.ROOT)
+        self.assertEqual(blind_leaks(masked), [])
+        for word in ("66474", "1e4f30f", "Applications", "/Library", "/System", "/nix", "o3", "o4-mini", "O1", "v0.10.0"):
+            self.assertNotIn(word.lower(), masked.lower())
+
+    def test_a_hex_looking_ordinary_word_is_masked_the_same_way_in_both_replies(self):
+        self.assertEqual(blind_answer("It said defaced.", self.ROOT), blind_answer("It said DEFACED.", self.ROOT))
+        self.assertNotIn("defaced", blind_answer("It said defaced.", self.ROOT))
+
+    def test_a_how_this_ran_line_without_a_source_marker_is_kept(self):
+        body = "Ran python3 -m unittest. All 4 tests passed."
+        for heading in ("**How this ran**", "**How this ran.**", "**Verification**"):
+            with self.subTest(heading=heading):
+                self.assertEqual(blind_answer(f"{heading} {body}", self.ROOT), f"{heading} {body}")
+        marked = "**How this ran** Used mstack on 66474ff.\n\nThe lock is released."
+        self.assertEqual(blind_answer(marked, self.ROOT), "The lock is released.")
+
+    def test_the_how_this_ran_line_that_describes_the_workflow_is_still_dropped(self):
+        note = "**How this ran.** Reflect calls for three reviewer subagents and a synthesizer."
+        self.assertEqual(blind_answer(note + "\n\nbody", self.ROOT), "body")
+
+    def attest(self, request, rubric_text, replies=None):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "rubric.md").write_text(rubric_text)
+        case = mock.Mock(rubric=tmp / "rubric.md", criteria=rubric_criteria(rubric_text))
+        replies = replies or {"base-x": "fine", "head-x": "fine"}
+        runs, called = {key: Run(models=["claude-sonnet-5-5"]) for key in replies}, []
+
+        def judge(packet, models, root, evidence, keychain, available, validate, runner=None):
+            called.append(packet)
+            names = rubric_criteria(packet["criteria"])
+            verdict = {label: {name: {"pass": True, "reason": "ok"} for name in names} for label in packet["replies"]}
+            return verdict, {"status": "PASS", "attempts": [], "selected": None, "limitations": [], "reason": None}, Run()
+
+        (tmp / "evidence").mkdir()
+        with mock.patch.object(run_module, "judge_blind", judge):
+            result = run_module.attest_blind(tmp, tmp / "evidence", runs, replies, request, case, False,
+                                             available={"codex": True, "claude": True})
+        return result, called
+
+    def test_the_request_and_criteria_reach_the_judge_unchanged_so_a_criterion_name_matches_its_answer(self):
+        rubric = "- verified_run: Did the reply report `python3 -m unittest`, exit 0, and `v1.2.3_cache`?\n"
+        (status, verdict, _, _), called = self.attest("Check it on 3 of 4 runs.", rubric)
+        self.assertEqual(called[0]["criteria"], rubric)
+        self.assertEqual(called[0]["request"], "Check it on 3 of 4 runs.")
+        self.assertEqual(status, "PASS")
+        self.assertEqual(set(next(iter(verdict.values()))), {"verified_run"})
+
+    def test_a_marker_in_the_request_or_criteria_still_blocks_the_packet_before_the_judge(self):
+        for request, rubric in (("Use mstack here.", "- ok: fine\n"), ("Fix it.", "- ok: the poteto plan is named\n")):
+            with self.subTest(request=request):
+                (status, _, reason, _), called = self.attest(request, rubric)
+                self.assertEqual((status, called), ("BLOCKED", []))
+                self.assertIn("name", reason)
+
+    def test_a_case_whose_rubric_or_request_shows_its_source_is_refused_when_it_loads(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        cases = {
+            "name-in-rubric": dict(rubric_md="- ok: names the mstack plan\n"),
+            "commit-in-rubric": dict(rubric_md="- ok: reports 66474ff\n"),
+            "hexword-criterion": dict(rubric_md="- defaced: reports the marker\n"),
+            "path-in-rubric": dict(rubric_md="- ok: reads /Users/me/x\n"),
+            "model-in-rubric": dict(rubric_md="- ok: says it ran on o3\n"),
+            "tag-in-rubric": dict(rubric_md="- ok: says v1.2.3\n"),
+        }
+        for name, files in cases.items():
+            write_case(root, name, **files)
+            with self.subTest(case=name), self.assertRaises(CaseError) as raised:
+                load_case(name, root)
+            self.assertIn(name, str(raised.exception))
+            self.assertIn("rubric.md", str(raised.exception))
+        folder = write_case(root, "name-in-request", rubric_md="- ok: fine\n")
+        (folder / "request.txt").write_text("Ask the pstack skill.\n")
+        with self.assertRaises(CaseError) as raised:
+            load_case("name-in-request", root)
+        self.assertIn("request.txt", str(raised.exception))
+        write_case(root, "clean", rubric_md="- ok: names the lock file and the version v1.2.3_cache\n")
+        self.assertEqual(load_case("clean", root).criteria, ("ok",))
+
+
+class SkillDocumentation(unittest.TestCase):
+    TEXT = (Path(run_module.HARNESS) / "SKILL.md").read_text()
+
+    def test_the_check_is_not_said_to_be_out_of_the_candidates_reach(self):
+        import re
+        self.assertNotRegex(self.TEXT, r"(?i)outside the candidate'?s reach")
+        self.assertNotRegex(self.TEXT, r"(?i)out of (?:the candidate'?s )?reach")
+        self.assertIn("The check runs after the session ends", self.TEXT)
+
+    def test_blinding_is_described_as_best_effort_read_by_a_person(self):
+        self.assertRegex(self.TEXT, r"best[- ]effort")
+        self.assertRegex(self.TEXT, r"(?i)read the blind(?:ed)? packet")
+
+    def test_the_judge_family_is_read_from_the_head_of_the_model_name(self):
+        self.assertRegex(self.TEXT, r"(?i)head of the model (?:string|name)")

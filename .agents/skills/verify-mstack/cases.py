@@ -9,6 +9,8 @@ A case is one folder under `cases/`. Its files:
     check.py      optional  `python -I check.py <project dir> <final reply file>` prints one JSON line
                             {"checks": {"name": true|false, ...}, "notes": ["..."]}
     rubric.md     optional  bullets `- criterion_name: observable pass condition` for the blind judge
+                            (request.txt and rubric.md reach the judge unmasked, so a case whose files show
+                            a name, commit id, tag, path or model name is refused when it loads)
 
 A `task` case runs the request through moonpa-mode at both revisions and compares the outcomes. An
 `entry` case is the older shape that replays one named skill's entry points (sharpen, reflect).
@@ -24,6 +26,8 @@ import tempfile
 import difflib
 from dataclasses import dataclass
 from pathlib import Path
+
+from blinding import blind_leaks
 
 CASES = Path(__file__).resolve().parent / "cases"
 KINDS = ("task", "entry")
@@ -105,6 +109,12 @@ def load_case(name, root=None):
             raise CaseError(f"case {name!r}: rubric.md has no `- criterion_name:` bullets")
     if not request:
         raise CaseError(f"case {name!r}: request.txt is empty")
+    judged = {"request.txt": request, "rubric.md": (path / "rubric.md").read_text() if criteria else ""}
+    for filename, text in judged.items():
+        shown = blind_leaks(text)
+        if shown:
+            raise CaseError(f"case {name!r}: {filename} shows its source ({', '.join(shown)}); the judge reads it "
+                            "unchanged, so rewrite it without names, ids, tags, paths or model names")
     if kind == "entry" and not (meta.get("skill") and criteria):
         raise CaseError(f"case {name!r}: an entry case needs `skill` in case.json and a rubric.md")
     if kind == "task":
