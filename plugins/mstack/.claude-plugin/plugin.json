@@ -6,6 +6,7 @@
     "./skills/mstack/upstream/pstack/agents/poteto-agent.md",
     "./skills/mstack/upstream/pstack/agents/comment-sicko.md"
   ],
+  "hooks": "./hooks/claude-code.json",
   "author": {
     "name": "Moonpa"
   }

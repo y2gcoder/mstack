@@ -1,0 +1,18 @@
+{
+  "description": "mstack session-start context (ADR-0004). Claude Code only.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"",
+            "timeout": 10,
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}

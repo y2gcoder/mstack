@@ -38,3 +38,7 @@ run = "python -B -m unittest discover -s scripts -p 'test_*.py'"
 [tasks."verify:test"]
 description = "verify-mstack 러너의 테스트(네트워크·모델 세션 없음)"
 run = "python -B -m unittest discover -s .agents/skills/verify-mstack -p 'test_*.py'"
+
+[tasks."hooks:test"]
+description = "Claude Code 세션 시작 훅의 테스트. 격리된 홈과 스크래치 저장소만 쓰고 네트워크가 없다"
+run = "sh plugins/mstack/hooks/test-session-start.sh"

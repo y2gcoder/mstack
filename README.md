@@ -57,6 +57,8 @@ Claude Code는 플러그인 폴더 밖의 파일을 읽을 때 권한을 확인�
 
 회사 저장소처럼 여럿이 쓰는 저장소에서는 병합, 배포, 공유 브랜치 push처럼 되돌리기 어려운 작업을 런타임의 권한 설정에서도 막는다. mstack의 [외부 작업 단계](plugins/mstack/skills/mstack/references/external-actions.md)는 지침이고, 강제하는 것은 권한 설정과 샌드박스다.
 
+Claude Code 플러그인은 세션을 시작할 때 외부 쓰기 한계와 찾은 프로젝트 어댑터를 컨텍스트에 넣는다. mstack 스킬을 부르지 않은 세션에도 들어가고, 아무것도 막지 않는다. 막는 일은 권한 규칙이 하고, `/mstack:setup-project`가 "항상 사람이 한다"고 정한 작업에 넣을 규칙을 제안한다. 결정과 한계는 [ADR-0004](docs/adr/0004-session-start-context-without-a-gate.md)에 있다.
+
 ## 로컬 개발
 
 ```sh
@@ -67,6 +69,8 @@ claude plugin validate .
 ```
 
 임시 Claude Code 세션에는 `claude --plugin-dir ./plugins/mstack`으로 로드할 수 있다.
+
+세션 시작 훅은 `mise run hooks:test`로 시험한다. 격리된 홈과 스크래치 저장소만 쓰고 네트워크가 없다.
 
 [저장소의 verify-mstack](.agents/skills/verify-mstack/SKILL.md)에서 두 Git 리비전의 `sharpen`과 `reflect`를 실제 Codex와 Claude Code 세션으로 비교하고 로컬 실행 기록을 확인할 수 있다.
 

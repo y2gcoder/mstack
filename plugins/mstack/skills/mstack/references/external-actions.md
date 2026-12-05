@@ -33,4 +33,4 @@ A [project adapter](project-adapter.md#slots) places actions only in its Approva
 
 ## Enforcement
 
-These stages are instructions. The runtime's permission settings and sandbox are what enforce them. In a shared repository, such as an employer's, also block hard-to-reverse actions in the runtime's permission settings.
+These stages are instructions. The runtime's permission settings and sandbox are what enforce them. In a shared repository, such as an employer's, also block hard-to-reverse actions in the runtime's permission settings. In Claude Code, the plugin's session-start hook puts these limits and the project adapter into the session context, so they apply without an mstack skill, and it blocks nothing. The [setup-project](../../setup-project/SKILL.md#rules) skill proposes the permission rules to add.
