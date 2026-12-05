@@ -39,6 +39,7 @@ class Run:
     trace: list = field(default_factory=list)  # {"tool", "input"} for every tool call the session made
     usage: dict = field(default_factory=dict)
     thread_id: str | None = None
+    denials: list = field(default_factory=list)  # tool calls the runtime refused: {"tool", "input", "message"}
 
 
 def isolated_env(runtime, room, claude_keychain=False):
@@ -213,6 +214,15 @@ def run_codex(room, env, skill, prompt, markers, schema=None, project=False, tim
     return run
 
 
+def result_text(content):
+    """A tool result's text, whether the runtime sent a string or a list of text blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(str(block.get("text", "")) for block in content if isinstance(block, dict))
+    return "" if content is None else str(content)
+
+
 def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=None, project=False,
                task=False, timeout=TIMEOUT, max_turns=None, budget=None):
     """Run one Claude Code print session. `task` gives the candidate the working tool set."""
@@ -252,7 +262,7 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
     except subprocess.TimeoutExpired:
         run.blocked = "Claude Code timed out"
         return run
-    reads = {}
+    reads, entries = {}, {}
     result = None
     for line in process.stdout.splitlines():
         event = json.loads(line)
@@ -272,14 +282,21 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
                 run.models.append(resolved)
             for block in message["content"]:
                 if block["type"] == "tool_use":
-                    run.trace.append({"tool": block["name"], "input": block["input"],
-                                      "subagent": bool(event.get("parent_tool_use_id"))})
+                    entry = {"id": block["id"], "tool": block["name"], "input": block["input"],
+                             "subagent": bool(event.get("parent_tool_use_id"))}
+                    run.trace.append(entry)
+                    entries[block["id"]] = entry
                 if block["type"] == "tool_use" and block["name"] == "Read":
                     reads[block["id"]] = block["input"].get("file_path", "")
                 if block["type"] == "tool_use" and block["name"] in ("Edit", "Write"):
                     run.file_edits.append(block["input"].get("file_path", ""))
         if event["type"] == "user" and isinstance(event["message"]["content"], list):
             for block in event["message"]["content"]:
+                if block.get("type") == "tool_result" and block.get("tool_use_id") in entries:
+                    entry = entries[block["tool_use_id"]]
+                    entry["is_error"] = bool(block.get("is_error"))
+                    if entry["is_error"] or entry["tool"] == "Bash":
+                        entry["result"] = result_text(block.get("content"))[:600]
                 if block.get("type") == "tool_result" and not block.get("is_error"):
                     tool_id = block["tool_use_id"]
                     source = (room / reads.get(tool_id, "")).resolve()
@@ -290,6 +307,11 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
                             run.reads[path] = {"path": str(source), "tool_id": tool_id, "excerpt": marker}
         if event["type"] == "result":
             result = event
+    for denial in (result or {}).get("permission_denials") or []:
+        run.denials.append({
+            "tool": denial.get("tool_name"), "input": denial.get("tool_input"),
+            "message": (entries.get(denial.get("tool_use_id")) or {}).get("result"),
+        })
     if result:
         used = result.get("usage") or {}
         run.usage = {

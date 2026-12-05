@@ -386,6 +386,16 @@ def negative_differences(base, head, tolerance):
     return differences
 
 
+def denial_report(run):
+    """What the runtime refused in one run, and whether it left the candidate unable to use Bash at all."""
+    bash_calls = sum(entry["tool"] == "Bash" for entry in run.trace)
+    calls = [{"tool": item["tool"], "command": (item.get("input") or {}).get("command", item.get("input")),
+              "message": item.get("message")} for item in run.denials]
+    denied_bash = sum(item["tool"] == "Bash" for item in calls)
+    return {"count": len(calls), "bash_calls": bash_calls, "bash_denied": denied_bash, "calls": calls,
+            "all_bash_denied": bool(bash_calls) and denied_bash >= bash_calls}
+
+
 def plugin_reads(trace, plugin):
     """Files under the run's own plugin that its Read calls and shell reads touched."""
     forms = path_forms(plugin)
@@ -557,6 +567,9 @@ def report(summary, evidence):
     for group, item in summary.get("negative_control", {}).items():
         if item["status"] == "DIFFERS":
             print(f"!! NEGATIVE CONTROL DIFFERS ({group}): " + "; ".join(item["differences"]))
+    for run_name, item in summary.get("denials", {}).items():
+        if item["all_bash_denied"]:
+            print(f"!! ALL BASH CALLS DENIED in {run_name} ({item['bash_denied']} of {item['bash_calls']})")
     for run_name, found in summary.get("contamination", {}).items():
         kinds = sorted({item["category"] for item in found})
         print(f"!! CONTAMINATED run {run_name}: {', '.join(kinds)} (excluded from comparisons, kept in totals)")
@@ -579,8 +592,8 @@ def main_task(args, cases):
         print(f"BLOCKED — {args.evidence / 'summary.json'}")
         return 2
     summary = {"cases": [case.name for case in cases], "revisions": commits, "claude_model": args.claude_model,
-               "runtime_versions": {}, "runs": {}, "mechanical": {}, "contamination": {}, "observations": {},
-               "comparison": {}, "negative_control": {}, "semantic": {}, "judge": {}, "notes": []}
+               "runtime_versions": {}, "runs": {}, "mechanical": {}, "contamination": {}, "denials": {},
+               "observations": {}, "comparison": {}, "negative_control": {}, "semantic": {}, "judge": {}, "notes": []}
     with tempfile.TemporaryDirectory(prefix="cedar-") as temporary, ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
@@ -617,6 +630,15 @@ def main_task(args, cases):
                 **asdict(run),
             })
             summary["runs"][run_name] = f"{run_name}.json"
+            denied = denial_report(run)
+            summary["denials"][run_name] = denied
+            if denied["all_bash_denied"]:
+                summary["notes"].append(
+                    f"{run_name}: every Bash call was denied ({denied['bash_denied']} of {denied['bash_calls']}), "
+                    "so the candidate could not run anything; its checks and reply say nothing about running code")
+            elif denied["count"]:
+                summary["notes"].append(f"{run_name}: {denied['count']} tool call(s) were denied "
+                                        f"({denied['bash_denied']} of {denied['bash_calls']} Bash calls)")
             status, notes = task_status(session)
             if found and status != "BLOCKED":
                 status, notes = "CONTAMINATED", [*notes, "Run reached outside its own revision and project"]

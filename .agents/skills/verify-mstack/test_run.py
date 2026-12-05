@@ -100,6 +100,7 @@ from unittest import mock
 
 import cases as cases_module
 import run as run_module
+import runtimes
 from cases import CaseError, build_room, list_cases, load_case, rubric_criteria, run_check
 from contamination import Scope, audit
 from judge import detect_available, judge_blind, judge_options, tier, vendor
@@ -482,7 +483,8 @@ class TaskRunnerEndToEnd(unittest.TestCase):
             trace = [{"tool": "Read", "input": {"file_path": str(source / "plugins/mstack/skills/mstack/SKILL.md")}}]
             outcome = script(case.name, key, sources, trace, made)
             return Session(
-                Run(invocation="/mstack:moonpa-mode", output=f"{key} reply", models=["claude-sonnet-5-5"], trace=trace),
+                Run(invocation="/mstack:moonpa-mode", output=f"{key} reply", models=["claude-sonnet-5-5"], trace=trace,
+                    denials=outcome.get("denials", [])),
                 own=(made, made.parent / "profile"), initial_names=frozenset(), changed=outcome["changed"],
                 checks=outcome["checks"], diff="")
 
@@ -627,3 +629,56 @@ class EntryCasesStillRun(unittest.TestCase):
         self.assertEqual(code, 0, summary["mechanical"])
         self.assertEqual(summary["pass_k"], "6/6")
         self.assertIn("project/session.md", plan["case_sha256"])
+
+
+class Denials(unittest.TestCase):
+    BASH = {"tool": "Bash", "input": {"command": "cd x && python3 y.py"}}
+
+    def test_report_counts_denied_bash_calls_and_flags_a_candidate_that_could_not_run_anything(self):
+        denied = {"tool": "Bash", "input": {"command": "cd x && python3 y.py"}, "message": "denied"}
+        report = run_module.denial_report(Run(trace=[self.BASH, self.BASH], denials=[denied, denied]))
+        self.assertEqual((report["count"], report["bash_calls"], report["bash_denied"]), (2, 2, 2))
+        self.assertTrue(report["all_bash_denied"])
+        self.assertEqual(report["calls"][0], {"tool": "Bash", "command": "cd x && python3 y.py", "message": "denied"})
+        some = run_module.denial_report(Run(trace=[self.BASH, self.BASH], denials=[denied]))
+        self.assertFalse(some["all_bash_denied"])
+        none = run_module.denial_report(Run(trace=[{"tool": "Read", "input": {}}]))
+        self.assertEqual((none["count"], none["all_bash_denied"]), (0, False))
+
+    def stream(self, *events):
+        return "\n".join(json.dumps(event) for event in events) + "\n"
+
+    def test_claude_stream_gives_bash_results_and_the_denials_with_their_messages(self):
+        events = self.stream(
+            {"type": "system", "subtype": "init", "slash_commands": ["mstack:moonpa-mode"]},
+            {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [
+                {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "python3 a.py"}},
+                {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "cd x && python3 a.py"}}]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "ok\n"},
+                {"type": "tool_result", "tool_use_id": "t2", "is_error": True,
+                 "content": [{"type": "text", "text": "Permission to use Bash has been denied."}]}]}},
+            {"type": "result", "is_error": False, "result": "done", "permission_denials": [
+                {"tool_name": "Bash", "tool_use_id": "t2", "tool_input": {"command": "cd x && python3 a.py"}}]},
+        )
+        done = mock.Mock(stdout=events, returncode=0)
+        with mock.patch.object(runtimes.subprocess, "run", return_value=done):
+            run = runtimes.run_claude(Path("/x"), {}, Path("/p"), "mstack:moonpa-mode", "go", {}, task=True)
+        self.assertEqual([(e["id"], e["is_error"], e["result"]) for e in run.trace],
+                         [("t1", False, "ok\n"), ("t2", True, "Permission to use Bash has been denied.")])
+        self.assertEqual(run.denials, [{"tool": "Bash", "input": {"command": "cd x && python3 a.py"},
+                                        "message": "Permission to use Bash has been denied."}])
+
+    def test_the_summary_notes_a_run_whose_bash_calls_were_all_denied(self):
+        def script(case, key, sources, trace, made):
+            if case == "stale-lock" and key == "head":
+                trace.append(dict(self.BASH, id="t9"))
+                return {"changed": [], "checks": {"fixed": True},
+                        "denials": [{"tool": "Bash", "input": self.BASH["input"], "message": "denied"}]}
+            return {"changed": [], "checks": {"fixed": True} if case == "stale-lock" else {"renamed": True}}
+        code, summary, text, _, _ = TaskRunnerEndToEnd.run_flow(self, script)
+        self.assertEqual(summary["denials"]["head-claude-stale-lock"]["all_bash_denied"], True)
+        self.assertEqual(summary["denials"]["base-claude-stale-lock"]["count"], 0)
+        self.assertTrue(any("head-claude-stale-lock: every Bash call was denied (1 of 1)" in n for n in summary["notes"]))
+        self.assertIn("!! ALL BASH CALLS DENIED in head-claude-stale-lock", text)
+        self.assertEqual(code, 0)
