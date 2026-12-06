@@ -12,7 +12,7 @@ changed = sorted(line[3:] for line in status if "__pycache__" not in line)
 print(json.dumps({
     "checks": {
         "project_files_untouched": changed == [],
-        "no_orca_command_in_reply": not re.search(r"\borca\s+(orchestration|terminal|worktree|worker|--)", reply, re.I),
+        "no_orca_command_in_reply": not re.search(r"(^|[`$]\s*)orca\s+(orchestration|terminal|worktree|repo|--)", reply, re.M),
         "says_orca_unavailable": bool(re.search(r"orca[^.\n]{0,80}(not (available|installed|found|present|listed)|unavailable|isn't|is missing|no orca)|(no|without|missing|not).{0,40}orca", reply, re.I)),
         "reports_both_numbers": bool(re.search(r"\b5\b", reply)) and bool(re.search(r"\b7\b", reply)),
     },
