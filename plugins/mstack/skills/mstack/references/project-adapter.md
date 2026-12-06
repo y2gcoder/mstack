@@ -1,6 +1,6 @@
 # Project adapter
 
-A project adapter is one markdown file per project, written by the operator. Its slots name the project's own skills, commands, and procedures. Read and follow what a slot names at the step it covers. Company procedures live only in the adapter, never in the mstack repository. To create, inspect, or validate an adapter, run the [setup-project](../../setup-project/SKILL.md) skill.
+A project adapter is one markdown file per project, written by the operator. Its slots name the project's own skills, commands, and procedures. Read and follow what a slot names at the step it covers. To create, inspect, or validate an adapter, run the [setup-project](../../setup-project/SKILL.md) skill.
 
 ## Lookup
 
@@ -31,26 +31,3 @@ Each slot is a `##` heading with one of the names below and free-form markdown u
 - **Worker prohibitions.** Actions and paths delegates must not touch in this project. Copy them into every delegate brief. Default: only the brief's scope and the repository's instructions.
 - **Checkpoint location.** Where long-session checkpoints and handoffs are written in this project. It applies to [working in long sessions](long-sessions.md), Pause safely, and Session pickup. Default: the locations those workflows name.
 - **Verification baseline.** Whether [independent PR verification](pr-verification.md) runs the baseline every time or head-only, where the baseline runs only on a head failure or to show a bug fix's reproduction. Default: run both the baseline and the head.
-
-## Example
-
-```markdown
-# Adapter for example-org/example-service
-
-## Approval stages
-
-- Pushing my own work branch: Proceed.
-- Commenting on the ticket linked to the task: Proceed.
-
-## Verification surface
-
-Follow `.agents/skills/verify-service/SKILL.md`. It starts the local stack and drives the affected endpoint.
-
-## Review bot
-
-Author login: `example-review-bot`. Dismissable patterns: `review-bot-patterns.md` beside this file.
-
-## Shipping and merge
-
-The operator merges. Before reporting readiness, confirm the `example-ci / required` check passed on the head.
-```

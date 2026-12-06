@@ -42,3 +42,11 @@ run = "python -B -m unittest discover -s .agents/skills/verify-mstack -p 'test_*
 [tasks."hooks:test"]
 description = "Claude Code 세션 시작 훅의 테스트. 격리된 홈과 스크래치 저장소만 쓰고 네트워크가 없다"
 run = "sh plugins/mstack/hooks/test-session-start.sh"
+
+[tasks."check:links"]
+description = "plugins/mstack/skills의 상대 Markdown 링크가 가리키는 파일과 머리말이 있는지 검사한다(번들이 가리키는 mstack 앵커 포함)"
+run = "python -B scripts/check_links.py"
+
+[tasks."check:hook-sync"]
+description = "세션 시작 훅의 외부 쓰기 한계 세 줄이 moonpa-mode External writes 절에 그대로 있는지 검사한다. 훅은 읽기만 한다"
+run = "python -B scripts/check_hook_sync.py"
