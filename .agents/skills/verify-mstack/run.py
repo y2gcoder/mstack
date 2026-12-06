@@ -25,7 +25,8 @@ from contamination import (
 )
 from judge import JUDGE_POLICY, detect_available, judge_blind
 from runtimes import (
-    OWNED_EVAL, TASK_TIMEOUT, UPSTREAM_SHARPEN, Run, install_codex, isolated_env, run_claude, run_codex,
+    OWNED_EVAL, TASK_TIMEOUT, UPSTREAM_SHARPEN, Confinement, Run, install_codex, isolated_env, run_claude, run_codex,
+    sandbox_available,
 )
 
 HARNESS = Path(__file__).resolve().parent
@@ -248,12 +249,16 @@ def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project
         return Session(Run(blocked=f"Runtime unavailable ({type(exc).__name__})"))
 
 
-def task_session(root, source, runtime, keychain, case, model):
-    """One fresh run of a task case: build the project, run the request, then check the result."""
+def task_session(root, source, runtime, keychain, case, model, others=()):
+    """One fresh run of a task case: build the project, run the request, then check the result.
+
+    `others` are the bundles of the other revisions. On macOS the Claude Code candidate's Bash, `setup.py` and
+    `check.py` run confined, away from them, from the run root and from the real home."""
     session = Session(Run())
+    confine = Confinement(root=root, own=source, others=tuple(others))
     try:
         env = prepare_variant(root, source, runtime, keychain)
-        room, scratch = build_room(case, root)
+        room, scratch = build_room(case, root, confine)
         before = project_files(room)
         session.own = (room, scratch, Path(env["HOME"]).parent)
         session.initial_names = frozenset(Path(path).name for path in before)
@@ -261,13 +266,13 @@ def task_session(root, source, runtime, keychain, case, model):
             run = run_codex(room, env, MOONPA, case.request, {}, project=True, timeout=TASK_TIMEOUT)
         else:
             run = run_claude(room, env, source / "plugins" / "mstack", MOONPA, case.request, {}, model=model,
-                             task=True, timeout=TASK_TIMEOUT, max_turns=60, budget=4)
+                             task=True, timeout=TASK_TIMEOUT, max_turns=60, budget=4, confine=confine)
         session.run = run
         after = project_files(room)
         session.changed, session.diff = changed_paths(before, after), diff_text(before, after)
         if case.check.is_file() and not run.blocked:
             try:
-                result = run_check(case, room, scratch, run.output)
+                result = run_check(case, room, scratch, run.output, confine)
                 session.checks, session.check_notes = result["checks"], result["notes"]
             except CaseError as exc:
                 session.check_error = str(exc)
@@ -605,9 +610,12 @@ def main_task(args, cases):
         })
         print(f"BLOCKED — {args.evidence / 'summary.json'}")
         return 2
+    isolation = isolation_record()
     summary = {"cases": [case.name for case in cases], "revisions": commits, "claude_model": args.claude_model,
-               "runtime_versions": {}, "runs": {}, "mechanical": {}, "contamination": {}, "denials": {},
+               "isolation": isolation, "runtime_versions": {}, "runs": {}, "mechanical": {}, "contamination": {}, "denials": {},
                "observations": {}, "comparison": {}, "negative_control": {}, "semantic": {}, "judge": {}, "notes": []}
+    if not isolation["confined"]:
+        summary["notes"].append(isolation["reason"])
     with tempfile.TemporaryDirectory(prefix="cedar-") as temporary, ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
@@ -624,12 +632,13 @@ def main_task(args, cases):
                 "role": case.role, "request": case.request, "criteria": list(case.criteria),
                 "case_sha256": case_hashes(case.path, digest), "calls_tolerance": case.calls_tolerance,
             } for case in cases},
-            claude_model=args.claude_model, promote_rule=TASK_PROMOTE_RULE,
+            claude_model=args.claude_model, promote_rule=TASK_PROMOTE_RULE, isolation=isolation,
             contamination_rule=CONTAMINATION_RULE, judge_policy=JUDGE_POLICY,
             contamination_limits=list(CONTAMINATION_LIMITS), protected_checkouts=[str(path) for path in checkouts],
         ))
         jobs = {run_name: (cell, key, runtime, case, pool.submit(
-            task_session, root, sources[key], runtime, args.claude_keychain, case, args.claude_model))
+            task_session, root, sources[key], runtime, args.claude_keychain, case, args.claude_model,
+            [path for other, path in sources.items() if other != key]))
             for run_name, cell, key, runtime, case in planned}
         sessions = {run_name: job[-1].result() for run_name, job in jobs.items()}
         harness = harness_paths(args.evidence)
@@ -682,6 +691,20 @@ def main_task(args, cases):
     save(args.evidence, "summary.json", summary)
     report(summary, args.evidence)
     return EXIT_CODES[summary["status"]]
+
+
+def isolation_record():
+    """What confines a task candidate's shell and the check on this machine, written to the plan and summary."""
+    if sandbox_available():
+        return {"confined": True, "claude_bash": "Claude Code sandbox (no network, writes only to the project and "
+                "the run's temp folder, no reads of the run root or the real home)",
+                "setup_and_check": "sandbox-exec profile (no network, writes only to the run's scratch folder, no "
+                "reads of the run root or the real home)",
+                "not_covered": "Read, Glob and Grep read outside the project; Edit and Write are held to the "
+                "project by permission rule; Codex candidates use Codex's own workspace-write sandbox"}
+    return {"confined": False, "claude_bash": "none (Bash allowlist only)", "setup_and_check": "none",
+            "reason": "No isolation: this machine is not macOS with sandbox-exec, so a candidate's Python, setup.py "
+                      "and check.py run with your permissions; the Bash allowlist is not a filesystem boundary"}
 
 
 def task_status(session):
