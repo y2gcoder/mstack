@@ -25,8 +25,8 @@ from contamination import (
 )
 from judge import JUDGE_POLICY, detect_available, judge_blind
 from runtimes import (
-    OWNED_EVAL, TASK_TIMEOUT, UPSTREAM_SHARPEN, Confinement, Run, install_codex, isolated_env, run_claude, run_codex,
-    sandbox_available,
+    OWNED_EVAL, RUN_TMP_PARENT, TASK_TIMEOUT, UPSTREAM_SHARPEN, Confinement, Run, home_tool_paths, install_codex,
+    isolated_env, run_claude, run_codex, sandbox_available,
 )
 
 HARNESS = Path(__file__).resolve().parent
@@ -249,16 +249,19 @@ def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project
         return Session(Run(blocked=f"Runtime unavailable ({type(exc).__name__})"))
 
 
-def task_session(root, source, runtime, keychain, case, model, others=()):
+def task_session(root, source, runtime, keychain, case, model, slot=None, tmp=None):
     """One fresh run of a task case: build the project, run the request, then check the result.
 
-    `others` are the bundles of the other revisions. On macOS the Claude Code candidate's Bash, `setup.py` and
-    `check.py` run confined, away from them, from the run root and from the real home."""
+    `slot` is this run's own folder under `root`, made before any run starts (see `main_task`), that holds its
+    profile and project, and `tmp` its temp folder, made beside the other runs'. On macOS the Claude Code candidate's Bash, `setup.py` and `check.py` run confined, away from
+    the other revisions, the other runs, the run root and the real home, and its `Read`, `Glob` and `Grep` are
+    denied the same places."""
     session = Session(Run())
-    confine = Confinement(root=root, own=source, others=tuple(others))
+    confine = Confinement(root=root, own=source, tmp=tmp, tmp_root=tmp.parent if tmp else None)
+    home = slot or root
     try:
-        env = prepare_variant(root, source, runtime, keychain)
-        room, scratch = build_room(case, root, confine)
+        env = prepare_variant(home, source, runtime, keychain)
+        room, scratch = build_room(case, home, confine)
         before = project_files(room)
         session.own = (room, scratch, Path(env["HOME"]).parent)
         session.initial_names = frozenset(Path(path).name for path in before)
@@ -425,6 +428,8 @@ def make_scope(key, runtime_session, sessions, sources, checkouts, harness):
         own=(*own_paths, sources[key]), plugins=tuple(sources.values()),
         other_revisions=tuple(path for other, path in sources.items() if other != key),
         other_runs=tuple(others), checkouts=checkouts, harness=harness,
+        real_home=(Path.home(),),
+        home_tools=tuple(Path(path) for path in home_tool_paths(os.environ.get("PATH"), Path.home())),
         initial_names=runtime_session.initial_names,
     )
 
@@ -616,7 +621,9 @@ def main_task(args, cases):
                "observations": {}, "comparison": {}, "negative_control": {}, "semantic": {}, "judge": {}, "notes": []}
     if not isolation["confined"]:
         summary["notes"].append(isolation["reason"])
-    with tempfile.TemporaryDirectory(prefix="cedar-") as temporary, ThreadPoolExecutor(6) as pool:
+    with tempfile.TemporaryDirectory(prefix="cedar-") as temporary, \
+            tempfile.TemporaryDirectory(prefix="m59-", dir=RUN_TMP_PARENT) as temp_folders, \
+            ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
         record_versions(summary, runtimes)
@@ -636,9 +643,14 @@ def main_task(args, cases):
             contamination_rule=CONTAMINATION_RULE, judge_policy=JUDGE_POLICY,
             contamination_limits=list(CONTAMINATION_LIMITS), protected_checkouts=[str(path) for path in checkouts],
         ))
+        # Every run's folder exists before the first run starts, so the deny rules of a candidate's own
+        # `Read`, `Glob` and `Grep` can name the folders of the runs beside it.
+        slots = {run_name: Path(tempfile.mkdtemp(prefix="run-", dir=root)) for run_name, *_ in planned}
+        temps = {run_name: Path(tempfile.mkdtemp(prefix="r", dir=Path(temp_folders).resolve()))
+                 for run_name, *_ in planned}
         jobs = {run_name: (cell, key, runtime, case, pool.submit(
             task_session, root, sources[key], runtime, args.claude_keychain, case, args.claude_model,
-            [path for other, path in sources.items() if other != key]))
+            slots[run_name], temps[run_name]))
             for run_name, cell, key, runtime, case in planned}
         sessions = {run_name: job[-1].result() for run_name, job in jobs.items()}
         harness = harness_paths(args.evidence)
@@ -700,8 +712,12 @@ def isolation_record():
                 "the run's temp folder, no reads of the run root or the real home)",
                 "setup_and_check": "sandbox-exec profile (no network, writes only to the run's scratch folder, no "
                 "reads of the run root or the real home)",
-                "not_covered": "Read, Glob and Grep read outside the project; Edit and Write are held to the "
-                "project by permission rule; Codex candidates use Codex's own workspace-write sandbox"}
+                "tools": "Read, Glob and Grep are denied by permission rule the same places as the shell (the run "
+                "root except the run's own project and bundle, the real home except its tool paths, the shared "
+                "temp folder); Edit and Write are held to the project by permission rule",
+                "not_covered": "an entry made in the real home after a run began is not on the tools' deny list, and "
+                "the audit reports a call that reaches one; Codex candidates use Codex's own workspace-write "
+                "sandbox and read anywhere you can"}
     return {"confined": False, "claude_bash": "none (Bash allowlist only)", "setup_and_check": "none",
             "reason": "No isolation: this machine is not macOS with sandbox-exec, so a candidate's Python, setup.py "
                       "and check.py run with your permissions; the Bash allowlist is not a filesystem boundary"}
