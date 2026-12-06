@@ -42,6 +42,9 @@ NESTED_SANDBOX = "macOS refused to start Claude Code's sandbox"
 # every shell call. It must also stay short: a long path is dropped without a word. /var/tmp has room for both.
 SHARED_TMP = Path("/tmp")
 RUN_TMP_PARENT = Path("/var/tmp")
+# Claude Code kept a temp folder of 33 characters and dropped one of 34 (measured with uid 501), so a run gets
+# no more than this.
+MAX_RUN_TMP = 30
 
 
 def sandbox_available():
@@ -409,6 +412,12 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         # A short per-run folder keeps this run's files apart. A long one is dropped without a word.
         run_tmp = confine.tmp or Path(tempfile.mkdtemp(prefix="m59-", dir=RUN_TMP_PARENT))
         run_tmp.mkdir(exist_ok=True)
+        if len(str(run_tmp)) > MAX_RUN_TMP:
+            shutil.rmtree(run_tmp, ignore_errors=True)
+            run.blocked = (f"The run's temp folder path is {len(str(run_tmp))} characters, more than the {MAX_RUN_TMP} "
+                           "Claude Code is known to keep, so it would be ignored and the candidate's shell would "
+                           "share the user's Claude temp folder")
+            return run
         env = {**env, "CLAUDE_CODE_TMPDIR": str(run_tmp)}
     try:
         return claude_session(run, room, env, plugin, skill, prompt, markers, model, schema, project, task,

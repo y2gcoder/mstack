@@ -646,8 +646,9 @@ def main_task(args, cases):
         # Every run's folder exists before the first run starts, so the deny rules of a candidate's own
         # `Read`, `Glob` and `Grep` can name the folders of the runs beside it.
         slots = {run_name: Path(tempfile.mkdtemp(prefix="run-", dir=root)) for run_name, *_ in planned}
-        temps = {run_name: Path(tempfile.mkdtemp(prefix="r", dir=Path(temp_folders).resolve()))
-                 for run_name, *_ in planned}
+        temps = {run_name: Path(temp_folders) / f"r{number}" for number, (run_name, *_) in enumerate(planned, 1)}
+        for folder in temps.values():
+            folder.mkdir()
         jobs = {run_name: (cell, key, runtime, case, pool.submit(
             task_session, root, sources[key], runtime, args.claude_keychain, case, args.claude_model,
             slots[run_name], temps[run_name]))

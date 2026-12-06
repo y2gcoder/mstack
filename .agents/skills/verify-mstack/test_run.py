@@ -1603,13 +1603,22 @@ class ClaudeSandboxCommandLine(unittest.TestCase):
         self.assertFalse(runtimes.within(os.path.realpath(runtimes.RUN_TMP_PARENT), os.path.realpath(runtimes.SHARED_TMP)))
         self.assertFalse(runtimes.within(os.path.realpath(runtimes.SHARED_TMP), os.path.realpath(runtimes.RUN_TMP_PARENT)))
 
-    def test_a_temp_folder_the_runner_made_is_the_one_the_run_uses_and_it_is_removed_afterwards(self):
+    def test_a_temp_folder_path_too_long_for_claude_code_blocks_the_run_instead_of_being_ignored(self):
         with tempfile.TemporaryDirectory() as raw:
-            made = Path(raw).resolve() / "r1"
-            made.mkdir()
+            made = Path(raw).resolve() / ("r" * 40)
             run, seen = self.start(confinement(tmp=made, tmp_root=made.parent))
-            self.assertEqual(seen["env"]["CLAUDE_CODE_TMPDIR"], str(made))
+            self.assertIn("temp folder path", run.blocked)
+            self.assertNotIn("args", seen)
             self.assertFalse(made.exists())
+
+    def test_a_temp_folder_the_runner_made_is_the_one_the_run_uses_and_it_is_removed_afterwards(self):
+        batch = Path(tempfile.mkdtemp(prefix="m59-", dir="/var/tmp"))
+        self.addCleanup(shutil.rmtree, batch, True)
+        made = batch / "r1"
+        made.mkdir()
+        run, seen = self.start(confinement(tmp=made, tmp_root=batch))
+        self.assertEqual(seen["env"]["CLAUDE_CODE_TMPDIR"], str(made))
+        self.assertFalse(made.exists())
 
     def test_off_macos_the_candidate_keeps_the_allowlist_and_gets_no_sandbox(self):
         run, seen = self.start(confinement(), available=False)
