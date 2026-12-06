@@ -29,8 +29,6 @@ The operator's instructions and the repository's instructions, such as `AGENTS.m
 - Loosening a write visible to others names its targets, for example "update the ticket linked to the task."
 - A hard-to-reverse action is loosened only by a statement that names that action explicitly, for example "merge your own PRs once CI and the independent verdict pass." A general grant of autonomy does not loosen it.
 
-A [project adapter](project-adapter.md#slots) places actions only in its Approval stages slot, within these same limits.
-
 ## Enforcement
 
-These stages are instructions. The runtime's permission settings and sandbox are what enforce them. In a shared repository, such as an employer's, also block hard-to-reverse actions in the runtime's permission settings. In Claude Code, the plugin's session-start hook puts these limits and the project adapter into the session context, so they apply without an mstack skill, and it blocks nothing. The [setup-project](../../setup-project/SKILL.md#rules) skill proposes the permission rules to add.
+These stages are instructions. The runtime's permission settings and sandbox enforce them, and the [setup-project](../../setup-project/SKILL.md#rules) skill proposes those rules. In Claude Code, a session-start hook adds these limits to the context and blocks nothing.
