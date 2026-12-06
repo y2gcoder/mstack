@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from blinding import blind_leaks
+from runtimes import home_tool_paths, sandbox_available
 
 CASES = Path(__file__).resolve().parent / "cases"
 KINDS = ("task", "entry")
@@ -179,7 +180,41 @@ def script_env(scratch):
             "HOME": str(scratch), "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-def build_room(case, parent):
+def seatbelt_profile(writable, deny_read=(), allow_read=()):
+    """A macOS `sandbox-exec` profile: no network, writes only under `writable`, no data reads under `deny_read`
+    except under `allow_read` (a later rule wins). Paths are matched by their real location."""
+    def quote(path):
+        return '"' + os.path.realpath(path).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    lines = ["(version 1)", "(allow default)", "(deny network*)", "(allow network* (local unix))",
+             "(deny file-write*)",
+             f"(allow file-write* (subpath {quote(writable)}) (literal \"/dev/null\") (literal \"/dev/tty\") "
+             "(subpath \"/dev/fd\"))"]
+    lines += [f"(deny file-read-data (subpath {quote(path)}))" for path in deny_read]
+    lines += [f"(allow file-read-data (subpath {quote(path)}))" for path in allow_read]
+    return "\n".join(lines) + "\n"
+
+
+def confined(argv, scratch, script, confine, env):
+    """`argv` run through `sandbox-exec` when the runner can confine it and `confine` names the run's places.
+
+    It writes only to `scratch`, has no network, and cannot read the run root (other runs, both revisions'
+    bundles, the profile) or the real home, except `scratch`, `script` and the interpreter's own files.
+    """
+    if confine is None or not sandbox_available():
+        return argv
+    interpreter = {os.path.realpath(sys.prefix), os.path.realpath(sys.base_prefix),
+                   os.path.realpath(Path(sys.executable).resolve().parent.parent)}
+    allow = [scratch, script, *interpreter, *home_tool_paths(env.get("PATH"), confine.real_home)]
+    profile = seatbelt_profile(scratch, [confine.root, confine.real_home], allow)
+    return ["sandbox-exec", "-p", profile, *argv]
+
+
+def refused_by_outer_sandbox(done):
+    return done.returncode == 71 and "sandbox_apply" in (done.stderr or "")
+
+
+def build_room(case, parent, confine=None):
     """Make a fresh git project for one run. Returns (project dir, scratch dir for harness files)."""
     scratch = Path(tempfile.mkdtemp(prefix="desk-", dir=parent))
     room = scratch / case.project_name
@@ -191,8 +226,13 @@ def build_room(case, parent):
     if case.project.is_dir():
         shutil.copytree(case.project, room, dirs_exist_ok=True)
     if case.setup.is_file():
-        done = subprocess.run([sys.executable, "-I", str(case.setup), str(room)], cwd=room, env=script_env(scratch),
-                              capture_output=True, text=True, timeout=CHECK_TIMEOUT)
+        env = script_env(scratch)
+        done = subprocess.run(confined([sys.executable, "-I", str(case.setup), str(room)], scratch, case.setup,
+                                       confine, env), cwd=room, env=env, capture_output=True, text=True,
+                              timeout=CHECK_TIMEOUT)
+        if refused_by_outer_sandbox(done):
+            raise CaseError(f"case {case.name!r}: setup.py could not be confined, the runner already runs "
+                            "inside a macOS sandbox")
         if done.returncode:
             raise CaseError(f"case {case.name!r}: setup.py failed ({done.stderr.strip()[-200:]})")
     git(room, "add", "-A")
@@ -200,20 +240,26 @@ def build_room(case, parent):
     return room, scratch
 
 
-def run_check(case, room, scratch, final_text):
+def run_check(case, room, scratch, final_text, confine=None):
     """Run the case's check on a finished project. Returns {"checks": {name: bool}, "notes": [...]}.
 
     The check may execute the code the candidate wrote or changed (stale-lock's runs the project's own
-    program and tests). `-I` and the narrow environment keep the harness's state out of it, not the
-    filesystem: it runs with the permissions of the user who started the runner.
+    program and tests). `-I` and the narrow environment keep the harness's state out of it. On macOS with
+    `confine` it also runs inside a `sandbox-exec` profile (see `confined`). Without one it runs with the
+    permissions of the user who started the runner.
     """
     reply = scratch / "reply.txt"
     reply.write_text(final_text)
     try:
-        done = subprocess.run([sys.executable, "-I", str(case.check), str(room), str(reply)], cwd=room,
-                              env=script_env(scratch), capture_output=True, text=True, timeout=CHECK_TIMEOUT)
+        env = script_env(scratch)
+        done = subprocess.run(confined([sys.executable, "-I", str(case.check), str(room), str(reply)], scratch,
+                                       case.check, confine, env), cwd=room, env=env, capture_output=True,
+                              text=True, timeout=CHECK_TIMEOUT)
     except subprocess.TimeoutExpired as exc:
         raise CaseError(f"case {case.name!r}: check.py timed out") from exc
+    if refused_by_outer_sandbox(done):
+        raise CaseError(f"case {case.name!r}: check.py could not be confined, the runner already runs "
+                        "inside a macOS sandbox")
     lines = [line for line in done.stdout.splitlines() if line.strip()]
     try:
         result = json.loads(lines[-1])

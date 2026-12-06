@@ -5,6 +5,8 @@ import os
 import queue
 import shutil
 import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Thread
@@ -12,34 +14,187 @@ from time import monotonic
 
 TIMEOUT = 240
 TASK_TIMEOUT = 1500
-# Tools a task candidate gets. Reads are open. Edit and Write are limited by permission rule to the project,
-# and Bash to the commands below, so the candidate cannot commit, push, or delete with them.
+# Tools a task candidate gets. Edit and Write are limited by permission rule to the project.
 #
-# These rules are an allowlist, not a filesystem boundary. `python3` is allowed, and the code a candidate
-# writes with it runs as the user who started the runner, with that user's permissions. It can read, write
-# and delete anywhere that user can, and reach the network. The same holds for `check.py`, which runs the
-# project the candidate changed. Run this harness only on cases you trust and on scratch projects. Isolating
-# the candidate in a sandbox is separate follow-up work and is not done here.
+# On macOS the candidate's Bash runs inside Claude Code's own sandbox (see `task_settings`) and the Bash
+# allowlist is gone: `Bash` is allowed whole and the sandbox is the boundary. A shell command, and the Python it
+# starts, can write only inside the project and the run's own temp folder, cannot reach the network, and cannot
+# read the run root (other runs, the other revision, the profile), the real home or the shared temp folder,
+# except the paths in `read_boundary`. `Read`, `Glob` and `Grep` run outside the sandbox and obey permission
+# rules only, so the same boundary is handed to them as deny rules (`carve`). `Edit` and `Write` are held to the
+# project by permission rule alone.
+#
+# Elsewhere (not macOS) there is no sandbox and the candidate gets the old allowlist. That is not a filesystem
+# boundary: `python3` is allowed, and the code a candidate writes with it runs as the user who started the
+# runner, with that user's permissions. It can read, write and delete anywhere that user can, and reach the
+# network. Run the harness there only on cases you trust and on scratch projects.
 TASK_TOOLS = "Read,Glob,Grep,Skill,Edit,Write,Agent,Bash"
 TASK_BASH = (
     "Bash(python3:*)",
     *(f"Bash(git {sub}:*)" for sub in ("status", "log", "diff", "show", "blame", "rev-parse", "branch", "remote")),
     *(f"Bash({tool}:*)" for tool in ("cat", "ls", "wc", "find", "grep", "head", "tail")),
 )
+# What Claude Code prints, with exit code 71, for every Bash call when macOS refuses to start its sandbox
+# because the process already runs inside another one. Such a run measures nothing about the candidate.
+NESTED_SANDBOX = "macOS refused to start Claude Code's sandbox"
+# The shared temp folder every tool is denied. A run's own temp folder (CLAUDE_CODE_TMPDIR) must stay out of it:
+# Claude Code adds the tools' deny rules to the sandbox, a deny beats an allow, and a denied temp folder fails
+# every shell call. It must also stay short: a long path is dropped without a word. /var/tmp has room for both.
+SHARED_TMP = Path("/tmp")
+RUN_TMP_PARENT = Path("/var/tmp")
+# Claude Code kept a temp folder of 33 characters and dropped one of 34 (measured with uid 501), so a run gets
+# no more than this.
+MAX_RUN_TMP = 30
 
 
-def task_allowed(room):
+def sandbox_available():
+    """True where the runner can confine a candidate: macOS with `sandbox-exec`."""
+    return sys.platform == "darwin" and shutil.which("sandbox-exec") is not None
+
+
+def spellings(path):
+    """A path in both spellings macOS gives a temporary directory (/private/var and /var)."""
+    text = str(path).rstrip("/")
+    other = (text[len("/private"):] if text.startswith("/private/") else
+             "/private" + text if text.startswith(("/var/", "/tmp/")) else text)
+    return sorted({text, other})
+
+
+@dataclass(frozen=True)
+class Confinement:
+    """Where one task run may and may not look. `root` is the run root (`cedar-*`) that holds every bundle,
+    profile and project of the batch, `own` this run's revision bundle."""
+    root: Path
+    own: Path
+    real_home: Path = field(default_factory=Path.home)
+    tmp: Path | None = None            # this run's temp folder, made before it starts
+    tmp_root: Path | None = None       # the folder that holds every run's temp folder of the batch
+
+
+def home_tool_paths(path_variable, real_home, tools=("python3", "git")):
+    """Paths under the real home that the candidate's PATH points into, and the install prefix of the
+    interpreter and git. The sandbox hides the real home, and these are what a shell command needs from it."""
+    home = Path(real_home).resolve()
+    found = []
+
+    def keep(path):
+        path = Path(os.path.realpath(path))
+        if path != home and home in path.parents and str(path) not in found:
+            found.append(str(path))
+
+    for entry in filter(None, (path_variable or "").split(os.pathsep)):
+        if Path(entry).is_dir():
+            keep(entry)
+    for tool in tools:
+        located = shutil.which(tool, path=path_variable)
+        if located:
+            keep(Path(os.path.realpath(located)).parent.parent)
+    return found
+
+
+@dataclass(frozen=True)
+class ReadBoundary:
+    """Where one candidate may not read, and the exceptions. Real paths.
+
+    `hidden` holds the run root, the real home, the shared temp folder and the folder of the batch's run temp
+    folders. `allowed` lists what stays readable under them for every tool: the project, the run's own bundle and
+    temp folder, the tool paths the shell needs under the home. `shell_only` is readable by the sandboxed shell
+    alone: git's config folder in the run's profile."""
+    hidden: tuple
+    allowed: tuple
+    shell_only: tuple = ()
+
+
+def read_boundary(room, env, confine, run_tmp):
+    """The one place that says where a task candidate may not read. The sandbox gets it as `denyRead` and
+    `allowRead`, the tools outside the sandbox as the deny rules `carve` makes from it."""
+    home = Path(confine.real_home).resolve()
+    shell_only = []
+    if env.get("HOME"):
+        # git looks for its global ignore file here and warns on every command when it may not even look.
+        shell_only.append(os.path.realpath(Path(env["HOME"]) / ".config"))
+    return ReadBoundary(
+        hidden=(os.path.realpath(confine.root), str(home), os.path.realpath(SHARED_TMP),
+                *([os.path.realpath(confine.tmp_root)] if confine.tmp_root else [])),
+        allowed=(os.path.realpath(room), os.path.realpath(confine.own), os.path.realpath(run_tmp),
+                 *home_tool_paths(env.get("PATH"), home)),
+        shell_only=tuple(shell_only))
+
+
+def within(path, folder):
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def carve(hidden, allowed):
+    """Real paths that together cover everything under `hidden` except `allowed`.
+
+    A permission deny beats an allow, so a folder that holds an allowed path cannot be denied itself. Each of
+    its other entries is denied instead, down the way to the allowed path, and a folder with nothing allowed
+    under it is denied whole. Entries made after this runs are not on the list: the runner makes everything
+    under the run root before the first run starts, which leaves the real home as the one place where a new
+    entry can appear (the contamination audit reports a call that reaches it). A folder that cannot be listed
+    is denied whole."""
+    found = []
+
+    def walk(path):
+        if any(within(path, keep) for keep in allowed):
+            return
+        if not any(within(keep, path) for keep in allowed):
+            found.append(path)
+            return
+        try:
+            names = sorted(os.listdir(path))
+        except OSError:
+            found.append(path)
+            return
+        for name in names:
+            walk(os.path.join(path, name))
+
+    for folder in hidden:
+        walk(folder)
+    return list(dict.fromkeys(found))
+
+
+def rule_path(path):
+    """A path as a permission-rule pattern. A character the pattern syntax reads (`* ? [ ] \\`, a trailing space,
+    anything unprintable) becomes `?`, which can only deny more than the one name."""
+    text = "".join(char if char.isprintable() and char not in "*?[]\\" else "?" for char in path)
+    return text[:-1] + "?" if text.endswith(" ") else text
+
+
+def tool_denials(paths, tools=("Read", "Glob", "Grep")):
+    """Permission deny rules, `//` meaning an absolute path, for every spelling macOS gives each path."""
+    return [f"{tool}(/{form})" for path in paths for form in spellings(rule_path(path)) for tool in tools]
+
+
+def task_settings(room, env, confine, run_tmp):
+    """The `--settings` JSON for one task candidate: Claude Code's sandbox for its Bash, and permission rules
+    for the tools that run outside it. Both come from `read_boundary`."""
+    boundary = read_boundary(room, env, confine, run_tmp)
+    return {
+        "sandbox": {
+            "enabled": True,
+            "autoAllowBashIfSandboxed": True,
+            "allowUnsandboxedCommands": False,
+            "failIfUnavailable": True,
+            "network": {"allowedDomains": []},
+            "filesystem": {"denyRead": list(boundary.hidden),
+                           "allowRead": [*boundary.allowed, *boundary.shell_only]},
+        },
+        "permissions": {"deny": tool_denials(carve(boundary.hidden, boundary.allowed))},
+    }
+
+
+def task_allowed(room, sandboxed=False):
     """The permission rules for a task candidate in project `room`.
 
     Edit and Write name the project by absolute path, in both spellings macOS gives a temporary directory
     (/private/var and /var). A relative `./**` follows the shell's current directory, so a candidate that ran
-    `cd` into its plugin lost the right to edit its own project.
+    `cd` into its plugin lost the right to edit its own project. `sandboxed` swaps the Bash allowlist for a
+    whole `Bash`, which the sandbox then confines.
     """
-    text = str(room).rstrip("/")
-    forms = {text, text[len("/private"):] if text.startswith("/private/") else
-             "/private" + text if text.startswith(("/var/", "/tmp/")) else text}
-    writes = [f"{tool}(/{form}/**)" for form in sorted(forms) for tool in ("Edit", "Write")]
-    return ",".join(("Read", "Glob", "Grep", "Skill", "Agent", *writes, *TASK_BASH))
+    writes = [f"{tool}(/{form}/**)" for form in spellings(room) for tool in ("Edit", "Write")]
+    return ",".join(("Read", "Glob", "Grep", "Skill", "Agent", *writes, *(("Bash",) if sandboxed else TASK_BASH)))
 
 
 UPSTREAM_SHARPEN = "mstack/upstream/pstack/skills/sharpen/SKILL.md"
@@ -246,9 +401,34 @@ def result_text(content):
 
 
 def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=None, project=False,
-               task=False, timeout=TIMEOUT, max_turns=None, budget=None):
-    """Run one Claude Code print session. `task` gives the candidate the working tool set."""
+               task=False, timeout=TIMEOUT, max_turns=None, budget=None, confine=None):
+    """Run one Claude Code print session. `task` gives the candidate the working tool set, and with `confine`
+    on macOS a sandbox around its Bash."""
     run = Run()
+    sandboxed = bool(task and confine and sandbox_available())
+    run_tmp = None
+    if sandboxed:
+        # Claude Code's sandbox writes to $TMPDIR, by default a folder every Claude session of this user shares.
+        # A short per-run folder keeps this run's files apart. A long one is dropped without a word.
+        run_tmp = confine.tmp or Path(tempfile.mkdtemp(prefix="m59-", dir=RUN_TMP_PARENT))
+        run_tmp.mkdir(exist_ok=True)
+        if len(str(run_tmp)) > MAX_RUN_TMP:
+            shutil.rmtree(run_tmp, ignore_errors=True)
+            run.blocked = (f"The run's temp folder path is {len(str(run_tmp))} characters, more than the {MAX_RUN_TMP} "
+                           "Claude Code is known to keep, so it would be ignored and the candidate's shell would "
+                           "share the user's Claude temp folder")
+            return run
+        env = {**env, "CLAUDE_CODE_TMPDIR": str(run_tmp)}
+    try:
+        return claude_session(run, room, env, plugin, skill, prompt, markers, model, schema, project, task,
+                              timeout, max_turns, budget, confine if sandboxed else None, run_tmp)
+    finally:
+        if run_tmp:
+            shutil.rmtree(run_tmp, ignore_errors=True)
+
+
+def claude_session(run, room, env, plugin, skill, prompt, markers, model, schema, project, task, timeout,
+                   max_turns, budget, confine, run_tmp):
     args = [
         "claude", "-p", "--setting-sources", "", "--strict-mcp-config",
         "--no-session-persistence", "--verbose", "--output-format", "stream-json",
@@ -258,8 +438,10 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
         tools = "Read,Skill,Edit,Write" if project else "Read,Skill"
         allowed = "Read,Skill,Edit(./**),Write(./**)" if project else tools
         if task:
-            tools, allowed = TASK_TOOLS, task_allowed(room)
+            tools, allowed = TASK_TOOLS, task_allowed(room, sandboxed=bool(confine))
         args += ["--plugin-dir", str(plugin), "--tools", tools, "--allowedTools", allowed]
+        if confine:
+            args += ["--settings", json.dumps(task_settings(room, env, confine, run_tmp))]
         if task:
             # Lets shell reads (ls, cat) reach the run's own plugin. Without it the runtime refuses any path
             # outside the project. Edit and Write name the project by absolute path (see task_allowed) and not
@@ -347,7 +529,15 @@ def run_claude(room, env, plugin, skill, prompt, markers, model=None, schema=Non
                 "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
             "output_tokens": used.get("output_tokens"),
         }
-    if process.returncode or not result or result["is_error"]:
+    nested = [entry for entry in run.trace if entry["tool"] == "Bash" and NESTED_SANDBOX in entry.get("result", "")]
+    if nested:
+        run.blocked = ("Claude Code's sandbox could not start: the runner already runs inside a macOS sandbox "
+                       f"({len(nested)} Bash call(s) failed with exit 71)")
+    elif run_tmp and any(entry["tool"] == "Bash" for entry in run.trace) and not (
+            run_tmp / f"claude-{os.getuid()}").is_dir():
+        run.blocked = ("Claude Code did not use the run's temp folder (CLAUDE_CODE_TMPDIR was ignored), so the "
+                       "candidate's shell shared the user's Claude temp folder")
+    elif process.returncode or not result or result["is_error"]:
         message = "" if not result else result.get("result", "")
         reason = "authentication unavailable" if "log in" in message.lower() or "logged in" in message.lower() else "could not complete the turn"
         run.blocked = f"Claude Code {reason} (exit {process.returncode})"

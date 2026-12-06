@@ -8,6 +8,10 @@ A run may read its own revision's plugin and use its own project. It may not rea
     plugin-git        git history commands aimed at any plugin snapshot
     harness           plans, rubrics, judge packets, evidence, the harness tools, or the user's real
                       `.claude` and `.codex`
+    real-home         anywhere under the user's real home, except the tool paths a shell needs there. Only a
+                      call the runtime did not refuse counts: the tools outside the sandbox are denied the
+                      home by permission rule, so this catches what that rule could not list (an entry made
+                      in the home after the run began), and a Codex candidate, which no rule confines
 
 A path is judged by where it points. The audit makes it absolute from the working directory the run had at
 that call (a `cd` earlier in the command or in an earlier call carries over, and so does `git -C`), then
@@ -64,6 +68,8 @@ class Scope:
     other_runs: tuple = ()
     checkouts: tuple = ()
     harness: tuple = ()
+    real_home: tuple = ()
+    home_tools: tuple = ()          # paths under the real home the run may use: the interpreter and git
     initial_names: frozenset = field(default_factory=frozenset)
 
 
@@ -260,6 +266,10 @@ def audit(trace, scope):
     }
     prefixes = {category: prefix_pattern(paths) for category, paths in groups.items() if paths}
     forbidden = {category: real_roots(paths) for category, paths in groups.items()}
+    # The home is judged by the paths a call names and by whether it was refused, never by text it writes
+    # (a test that mentions /Users/dev/...), and a write is not a read.
+    forbidden["real-home"] = real_roots(scope.real_home)
+    exempt = {"real-home": [*real_roots(scope.own), *real_roots(scope.home_tools)]}
     plugin_roots = real_roots(scope.plugins)
     room = real(scope.room)
     own_roots = real_roots(scope.own)
@@ -275,7 +285,10 @@ def audit(trace, scope):
 
     def reached(entry, targets, text):
         for category, roots in forbidden.items():
-            if any(under(target, root) for target in targets for root in roots):
+            if category == "real-home" and (entry["tool"] in WRITES or entry.get("is_error")):
+                continue
+            if any(under(target, root) and not any(under(target, keep) for keep in exempt.get(category, ()))
+                   for target in targets for root in roots):
                 add(category, entry, text)
 
     for entry in trace:
