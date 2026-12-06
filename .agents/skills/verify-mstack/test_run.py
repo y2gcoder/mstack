@@ -1340,6 +1340,13 @@ class SkillDocumentation(unittest.TestCase):
     def test_the_judge_family_is_read_from_the_head_of_the_model_name(self):
         self.assertRegex(self.TEXT, r"(?i)head of the model (?:string|name)")
 
+    def test_the_sandbox_and_what_it_leaves_open_are_described(self):
+        self.assertNotRegex(self.TEXT, r"(?i)isolating candidates in a sandbox is a separate follow-up")
+        self.assertNotRegex(self.TEXT, r"(?i)not a filesystem boundary\. A task candidate may run")
+        for phrase in ("Claude Code's own sandbox", "sandbox-exec", "Linux (bubblewrap) is not supported",
+                       "CLAUDE_CODE_TMPDIR", "`BLOCKED`", "`Read`, `Glob` and `Grep`", "`isolation`"):
+            self.assertIn(phrase, self.TEXT)
+
 
 # --- the candidate's shell runs in a sandbox (#59) ---------------------------------------------------
 
