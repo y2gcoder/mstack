@@ -20,11 +20,11 @@ arena-runners inherit-parent inherit
 arena-runners sonnet medium
 ```
 
-`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer`, `how-explainer`, `hardest-tasks`, and `architect-runners`. How now runs one subagent on `judgment-prose`, hard implementation delegates use their stage's usual role, and Architect's Arena run uses `arena-runners`, so a saved row for any of them changes nothing, and [setup-mstack](../../setup-mstack/SKILL.md) lists such rows once under `show` and can clear them. Report a malformed row or multiple rows for a single-value key when using that role. Treat the affected role as unset. A malformed row makes its whole list unset so a partial edit cannot silently change the panel size.
+`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer`, `how-explainer`, `hardest-tasks`, and `architect-runners`. [setup-mstack](../../setup-mstack/SKILL.md) can clear them. Report a malformed row or multiple rows for a single-value key when using that role. Treat the affected role as unset. A malformed row makes its whole list unset so a partial edit cannot silently change the panel size.
 
 ## Roles
 
-Use the upstream stage that selected the delegate to choose the profile key. Each row maps a line of the pstack model rule to one key. The bundled [setup-pstack](../upstream/pstack/skills/setup-pstack/SKILL.md) retired the `hardest tasks` and `architect runners` lines, and mstack retired their keys too, so the table has no row for them. Names grouped on one upstream line share a setting. A single pair is reused for every delegate that the stage already calls for.
+Use the upstream stage that selected the delegate to choose the profile key. Names grouped on one upstream line share a setting. A single pair is reused for every delegate that the stage already calls for.
 
 | pstack setting | mstack key | Native delegation |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ Use the upstream stage that selected the delegate to choose the profile key. Eac
 
 ## Resolve at delegation
 
-1. Read the current runtime's profile before delegating. Use the actual stage's role from the table. Use `swarm-workers` for independent verification, including verification in Shipping and Autopilot. A delegate for hard implementation work uses its stage's usual role. The bundled text that names `hardest tasks` has no profile key. A delegate that a code playbook starts for another step, such as tracing the affected subsystem, uses that playbook's role. If no role matches, inherit the current session.
-2. Use the role's saved pair or ordered list when set. For an unset role or an inheritance alias, use the current session. Resolve the cross-judge pool using the rules below. These settings take precedence over bundled Cursor slugs, budget and speed instructions. Treat each saved effort as the user's exact choice. The xhigh limit applies when generating recommendations.
+1. Read the current runtime's profile before delegating. Use the actual stage's role from the table. Use `swarm-workers` for independent verification, including verification in Shipping and Autopilot. A delegate for hard implementation work uses its stage's usual role. A delegate that a code playbook starts for another step, such as tracing the affected subsystem, uses that playbook's role. If no role matches, inherit the current session.
+2. Use the role's saved pair or ordered list when set. For an unset role or an inheritance alias, use the current session. Resolve the cross-judge pool using the rules below. These settings take precedence over bundled Cursor slugs, budget and speed instructions. Treat each saved effort as the user's exact choice.
 3. If a native call rejects a pair, or the runtime cannot apply one of its fields, report the restriction. For a role or panel slot, retry with session inheritance. For a judge, continue with the next eligible entry in the pool. Where runtime policy prevents delegation, continue supported local work and report the missing independent check.
 
 ## Worker kickoff

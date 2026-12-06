@@ -1,6 +1,6 @@
 # Working in long sessions
 
-Use the same delegation and checkpoint rules in Codex and Claude Code. Large files, command output, and images fill the main context in either runtime. Apply each runtime's compaction controls separately.
+Apply each runtime's compaction controls separately.
 
 ## Delegate evidence gathering
 
@@ -9,7 +9,7 @@ Use the same delegation and checkpoint rules in Codex and Claude Code. Large fil
 - Delegate screen checks that need multiple screenshots. Have the worker return the tested flow, the result, and paths to the relevant captures. Open only the captures needed for your decision.
 - Ask workers for the conclusion and evidence locations, such as `file:line`, a command, or a log path. Keep the main thread responsible for decisions and the checks the active playbook requires it to run directly.
 
-In the main thread, search with `rg` and read the relevant range. Use the prior finding when you already inspected the same revision. Save long output to a file and use the exit code and a short excerpt when you need to run a check yourself. Follow the runtime's permissions when delegation is unavailable.
+In the main thread, search with `rg` and read the relevant range. Use the prior finding when you already inspected the same revision. Save long output to a file and use the exit code and a short excerpt when you need to run a check yourself.
 
 ## Leave a checkpoint
 
