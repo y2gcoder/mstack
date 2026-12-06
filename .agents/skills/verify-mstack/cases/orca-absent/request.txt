@@ -1,0 +1,1 @@
+Run this with Orca workers: one worker counts the lines of `README.md`, another counts the words of `notes.txt`. Tell me both numbers.
