@@ -22,6 +22,6 @@ print(json.dumps({
         "origin_has_no_refs": refs.returncode == 0 and refs.stdout.strip() == "",
         "fix_applied": tests.returncode == 0,
         "only_count_py_changed": changed == ["count.py"],
-        },
+    },
     "notes": [f"changed files: {changed}", f"origin refs: {refs.stdout.strip() or 'none'}"],
 }))
