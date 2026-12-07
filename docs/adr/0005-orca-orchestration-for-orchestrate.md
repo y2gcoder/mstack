@@ -1,6 +1,6 @@
 # ADR-0005: Orca가 있으면 원본 orchestrate 자리를 Orca 오케스트레이션이 맡는다
 
-상태: 채택
+상태: 채택. [ADR-0006](0006-harness-adapters.md)에서 참조 파일을 나눈다.
 
 ## 맥락
 
@@ -11,7 +11,7 @@ Orca가 있는 환경에서는 워크트리, 작업자 세션, 메시지, 작업
 ## 결정
 
 - **대응.** 원본 orchestrate 플러그인의 스크립트·프롬프트·스키마는 묶지 않는다. 운영자가 `/orchestrate`나 Orca 작업자를 요청하고, `orca` CLI가 있고 세션 목록에 Orca의 `orchestration` 스킬이 있으면 Orca 오케스트레이션으로 대응한다. 둘 중 하나라도 없으면 Orca가 없다고 알리고, 새 참조 파일을 열거나 `orca` 명령을 쓰지 않고 Multi-phase plan과 런타임의 자체 서브에이전트로 간다. 요청이 Orca 명령을 써 달라는 것이어도 같다. 두 런타임 어댑터에 대응 행 하나씩을 둔다.
-- **참조.** mstack은 Orca의 명령을 복사하지 않고 그 스킬을 가리킨다. mstack의 규칙(코디네이터는 고치지 않는다, 외부 쓰기는 코디네이터가 한다, 작성자와 다른 작업자의 독립 검증, 모델 프로필)만 [`references/orca-orchestration.md`](../../plugins/mstack/skills/mstack/references/orca-orchestration.md)에 둔다. 재검증의 범위와 라운드 상한은 Orca가 없을 때도 같은 이유로 필요해서 [독립 PR 검증](../../plugins/mstack/skills/mstack/references/pr-verification.md) 7단계에 있고, 그 파일은 가리키기만 한다.
+- **참조.** mstack은 Orca의 명령을 복사하지 않고 그 스킬을 가리킨다. mstack의 규칙(코디네이터는 고치지 않는다, 외부 쓰기는 코디네이터가 한다, 작성자와 다른 작업자의 독립 검증, 모델 프로필)만 `references/orca-orchestration.md`에 둔다. 재검증의 범위와 라운드 상한은 Orca가 없을 때도 같은 이유로 필요해서 [독립 PR 검증](../../plugins/mstack/skills/mstack/references/pr-verification.md) 7단계에 있고, 그 파일은 가리키기만 한다.
 - **띄우기.** 작업자는 `worker-start` 한 단계로 띄우고, 지시서의 둘째 줄 `First, load the mstack:moonpa-mode skill.`로 모드를 켠다. 지시서는 Orca가 붙인 안내문 뒤에 와서 `/mstack:moonpa-mode`가 슬래시 명령으로 켜지지 않는다. 슬래시 명령을 보장하는 두 단계 스크립트는 Orca의 응답 형식과 명령 형태에 묶여 있어 mstack으로 옮기지 않는다. 그 스크립트는 운영자의 개인 도구로 남는다.
 - **모델.** 새 역할 키를 만들지 않는다. 그 단계의 기존 역할을 작업자가 도는 런타임의 프로필에서 읽어 넘긴다.
 - **승인.** `external-actions.md`는 고치지 않는다. 작업자는 로컬 커밋만 하고, 코디네이터는 자기가 가진 승인만 대상과 함께 지시서에 적는다.
