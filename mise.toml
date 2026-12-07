@@ -48,5 +48,5 @@ description = "plugins/mstack/skills의 상대 Markdown 링크가 가리키는 �
 run = "python -B scripts/check_links.py"
 
 [tasks."check:hook-sync"]
-description = "세션 시작 훅의 외부 쓰기 한계 세 줄이 moonpa-mode External writes 절에 그대로 있는지 검사한다. 훅은 읽기만 한다"
+description = "세션 시작 훅의 외부 쓰기 한계 문구가 moonpa-mode External writes 절에 그대로 있는지 검사한다. 훅은 읽기만 한다"
 run = "python -B scripts/check_hook_sync.py"

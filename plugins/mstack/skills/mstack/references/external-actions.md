@@ -6,7 +6,8 @@ These stages decide when an action proceeds in every mstack workflow and runtime
 | --- | --- | --- |
 | Local work and external reads | Edits, local commits, worktrees, tests, reading the forge, tracker, or any MCP source | Proceed |
 | External writes within your own work | Pushing your work branch, including `--force-with-lease` after rebasing a branch only you write, opening a PR, editing your own PR's title or body | After approval |
-| Writes visible to others | Ticket updates, chat messages, PR comments and review replies, review requests | After approval |
+| Routine updates | Updating the ticket linked to the task, sending team chat messages | Proceed |
+| Other writes visible to others | Creating tickets, PR comments and review replies, review requests | After approval |
 | Hard to reverse | Merging, any other force-push, pushing a shared or protected branch, deploy, release or publish, deleting remote branches or data, changing shared-environment data, customer messages | Only on the operator's explicit request for that operation |
 
 ## Stages
@@ -26,7 +27,7 @@ These stages decide when an action proceeds in every mstack workflow and runtime
 
 ## Changing a stage
 
-The operator's instructions and the repository's instructions, such as `AGENTS.md`, can move an action to a different stage. Tightening needs no particular form. Loosening has two limits:
+The operator's instructions and the repository's instructions, such as `AGENTS.md`, can move an action to a different stage. Follow stricter project instructions for routine updates as well. Tightening needs no particular form. Loosening has two limits:
 
 - Loosening a write visible to others names its targets, for example "update the ticket linked to the task."
 - A hard-to-reverse action is loosened only by a statement that names that action explicitly, for example "merge your own PRs once CI and the independent verdict pass." A general grant of autonomy does not loosen it.

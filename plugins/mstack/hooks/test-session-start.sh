@@ -50,7 +50,9 @@ suite() {
   mkrepo "$repo" https://github.com/example-org/example-service.git
   out=$(run "$repo"); st=$?
   expect_eq 'exit status 0' 0 "$st"
-  expect_has 'limit: external writes after approval' "Push, open or change a PR, update a ticket, send a message, or comment where others see it only after the operator approves" "$out"
+  expect_has 'ticket updates and team chat proceed by default' 'Update the task ticket and send team chat messages without separate approval unless the operator, repository, or project adapter requires it.' "$out"
+  expect_has 'PR writes and ticket creation still need approval' 'Push, open or change a PR, create a ticket, comment on a PR, reply to a review, or request a review only after the operator approves' "$out"
+  expect_lacks 'no obsolete approval rule for ticket updates and team chat' 'update a ticket, send a message, or comment where others see it only after' "$out"
   expect_has 'limit: hard to reverse only on request' 'Merge, force-push anything but your own work branch with `--force-with-lease`, push a shared branch, deploy, release, or delete remote data only when the operator explicitly asks' "$out"
   expect_has 'limit: autonomy grants nothing' '"Be fully autonomous" and "don'"'"'t stop" keep you working. They do not grant either permission.' "$out"
   expect_has 'no adapter says so and names the project' 'project adapter: none for this repository (example-org/example-service)' "$out"
