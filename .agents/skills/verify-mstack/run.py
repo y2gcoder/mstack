@@ -523,7 +523,7 @@ def main_entry(args, case, parser):
             historical = commits[key].startswith(baseline)
             if run.commands is None:
                 status, notes = "BLOCKED", [run.blocked or "Command registry unavailable"]
-            elif action == "direct" and key == "base" and not registered:
+            elif action == "direct" and key == "base" and not registered and not run.blocked:
                 status, notes = "PASS", ["Expected baseline absence in the command registry"]
             elif action == "direct" and key == "base" and historical and registered:
                 status, notes = "FAIL", [f"Historical baseline unexpectedly registered {name}"]

@@ -651,11 +651,12 @@ class TaskRunnerEndToEnd(unittest.TestCase):
 class EntryCasesStillRun(unittest.TestCase):
     """sharpen and reflect through the runner with sessions replaced by scripted ones."""
 
-    def run_entry(self, name, base_commit):
+    def run_entry(self, name, *, base_direct_failure=None):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         evidence, sources = tmp / "evidence", []
         case = load_case(name)
+        base_commit = case.baseline.ljust(40, "0")
 
         def snapshot(root, commit):
             path = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
@@ -665,6 +666,8 @@ class EntryCasesStillRun(unittest.TestCase):
         def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project):
             key = "base" if source == sources[0] else "head"
             registered = key == "head"
+            if key == "base" and skill == case.skill:
+                return Session(Run(commands={}, blocked=base_direct_failure))
             output = "A rewritten request that runs both approaches and leaves tone to you."
             if skill == "mstack:help":
                 output = json.dumps({"registered": registered, "direct": f"/{case.skill} x" if registered else None,
@@ -693,7 +696,7 @@ class EntryCasesStillRun(unittest.TestCase):
         return code, json.loads((evidence / "summary.json").read_text()), json.loads((evidence / "plan.json").read_text())
 
     def test_sharpen_runs_through_the_same_flow(self):
-        code, summary, plan = self.run_entry("sharpen", "2ec6049" + "0" * 33)
+        code, summary, plan = self.run_entry("sharpen")
         self.assertEqual(code, 0, summary["mechanical"])
         self.assertEqual(summary["case"], "sharpen")
         self.assertEqual(summary["pass_k"], "6/6")
@@ -706,10 +709,23 @@ class EntryCasesStillRun(unittest.TestCase):
         self.assertIn("rubric.md", plan["case_sha256"])
 
     def test_reflect_runs_through_the_same_flow(self):
-        code, summary, plan = self.run_entry("reflect", load_case("reflect").baseline)
+        code, summary, plan = self.run_entry("reflect")
         self.assertEqual(code, 0, summary["mechanical"])
         self.assertEqual(summary["pass_k"], "6/6")
+        self.assertEqual(summary["mechanical"]["base-claude-direct-t1"]["notes"],
+                         ["Expected baseline absence in the command registry"])
         self.assertIn("project/session.md", plan["case_sha256"])
+
+    def test_runtime_failure_blocks_a_direct_baseline_with_an_empty_registry(self):
+        reason = "Claude Code could not complete the turn (exit 1)"
+        for name in ("sharpen", "reflect"):
+            with self.subTest(case=name):
+                code, summary, _ = self.run_entry(name, base_direct_failure=reason)
+                self.assertEqual(summary["mechanical"]["base-claude-direct-t1"],
+                                 {"status": "BLOCKED", "notes": [reason]})
+                self.assertEqual(summary["cells"]["base-claude-direct"],
+                                 {"assigned": 2, "PASS": 0, "FAIL": 0, "BLOCKED": 2})
+                self.assertEqual((summary["status"], code), ("BLOCKED", 2))
 
 
 class Denials(unittest.TestCase):
