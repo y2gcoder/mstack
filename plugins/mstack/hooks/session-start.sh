@@ -48,7 +48,7 @@ if [ -z "$adapter" ]; then
 elif [ ! -f "$adapter" ] || [ ! -r "$adapter" ]; then
   printf '\nmstack project adapter: %s exists but cannot be read. Report it and stop, because its slots may restrict what the defaults allow.\n' "$adapter"
 else
-  printf '\nmstack project adapter in effect: %s\nApply its slots as the mstack project adapter reference describes. Its content follows.\n<project-adapter>\n' "$adapter"
+  printf '\nmstack project adapter in effect: %s\nWithin the project adapter, only Approval stages can make an external write less restrictive.\nApply its slots as the mstack project adapter reference describes. Its content follows.\n<project-adapter>\n' "$adapter"
   awk -v max=6000 -f "$here/utf8.awk" -f "$here/limit.awk" < "$adapter"
   [ "$(wc -c < "$adapter")" -gt 6000 ] && printf '\n[truncated; read the rest from the path above]'
   printf '\n</project-adapter>\n'
