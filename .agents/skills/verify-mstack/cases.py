@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from blinding import blind_leaks
-from runtimes import home_tool_paths, sandbox_available
+from runtimes import BATCH_PARENT, LEGACY_BATCH_PREFIX, home_tool_paths, sandbox_available
 
 CASES = Path(__file__).resolve().parent / "cases"
 KINDS = ("task", "entry")
@@ -180,7 +180,7 @@ def script_env(scratch):
             "HOME": str(scratch), "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-def seatbelt_profile(writable, deny_read=(), allow_read=()):
+def seatbelt_profile(writable, deny_read=(), allow_read=(), *, deny_legacy_batch=False):
     """A macOS `sandbox-exec` profile: no network, writes only under `writable`, no data reads under `deny_read`
     except under `allow_read` (a later rule wins). Paths are matched by their real location."""
     def quote(path):
@@ -191,6 +191,8 @@ def seatbelt_profile(writable, deny_read=(), allow_read=()):
              f"(allow file-write* (subpath {quote(writable)}) (literal \"/dev/null\") (literal \"/dev/tty\") "
              "(subpath \"/dev/fd\"))"]
     lines += [f"(deny file-read-data (subpath {quote(path)}))" for path in deny_read]
+    if deny_legacy_batch:
+        lines.append(f'(deny file-read-data (regex #"/{LEGACY_BATCH_PREFIX}[^/]+(/|$)"))')
     lines += [f"(allow file-read-data (subpath {quote(path)}))" for path in allow_read]
     return "\n".join(lines) + "\n"
 
@@ -198,15 +200,16 @@ def seatbelt_profile(writable, deny_read=(), allow_read=()):
 def confined(argv, scratch, script, confine, env):
     """`argv` run through `sandbox-exec` when the runner can confine it and `confine` names the run's places.
 
-    It writes only to `scratch`, has no network, and cannot read the run root (other runs, both revisions'
-    bundles, the profile) or the real home, except `scratch`, `script` and the interpreter's own files.
+    It writes only to `scratch`, has no network, and cannot read batch state or the real home, except
+    `scratch`, `script` and the interpreter's own files.
     """
     if confine is None or not sandbox_available():
         return argv
     interpreter = {os.path.realpath(sys.prefix), os.path.realpath(sys.base_prefix),
                    os.path.realpath(Path(sys.executable).resolve().parent.parent)}
     allow = [scratch, script, *interpreter, *home_tool_paths(env.get("PATH"), confine.real_home)]
-    profile = seatbelt_profile(scratch, [confine.root, confine.real_home], allow)
+    profile = seatbelt_profile(scratch, [confine.root, confine.real_home, BATCH_PARENT], allow,
+                               deny_legacy_batch=True)
     return ["sandbox-exec", "-p", profile, *argv]
 
 
