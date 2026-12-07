@@ -66,6 +66,8 @@ suite() {
   expect_has 'user-path adapter is in effect' "project adapter in effect: $users/example-org/example-service/project.md" "$out"
   expect_has 'user-path adapter content is carried' 'zebra-17 / required' "$out"
   expect_has 'user-path adapter is fenced' '<project-adapter>' "$out"
+  adapter_intro=$(printf '%s\n' "$out" | sed '/^<project-adapter>$/,$d')
+  expect_has 'approval restriction precedes the adapter body' 'Within the project adapter, only Approval stages can make an external write less restrictive.' "$adapter_intro"
 
   # --- repository adapter wins ---
   mkdir -p "$repo/.agents/mstack"
