@@ -112,7 +112,7 @@ class HookSync(Copy):
         self.edit(self.tmp / hs.HOOK, "mstack external writes (applies", "mstack notes (applies")
         code, out = run(hs, "--repo", str(self.tmp))
         self.assertEqual(code, 1, out)
-        self.assertIn("expected three", out)
+        self.assertIn("expected four", out)
 
 
 if __name__ == "__main__":

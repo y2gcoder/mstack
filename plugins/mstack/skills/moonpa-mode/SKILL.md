@@ -22,8 +22,9 @@ For multi-phase work or a phase with broad searches, long output, or repeated sc
 
 ## External writes
 
-These limits hold on every task, including a small one you finish before the reads above. The [external action stages](../mstack/references/external-actions.md) give the full rule.
+These limits hold on every task, including a small one you finish before the reads above. The [external action stages](../mstack/references/external-actions.md) give the full rule. Resolve the [project adapter](../mstack/references/project-adapter.md) before any external write, even if you skipped it earlier.
 
-- Push, open or change a PR, update a ticket, send a message, or comment where others see it only after the operator approves that action, or when the operator's instructions, the repository's instructions, or the project adapter's Approval stages slot already allow it. An explicit request to open a PR also approves the ordinary push of your work branch to the PR’s head repository when needed, subject to stricter project instructions. Resolve the [project adapter](../mstack/references/project-adapter.md) before any external write, even if you skipped it earlier.
+- Update the task ticket and send team chat messages without separate approval unless the operator, repository, or project adapter requires it.
+- Push, open or change a PR, create a ticket, comment on a PR, reply to a review, or request a review only after the operator approves that action, or when the operator's instructions, the repository's instructions, or the project adapter's Approval stages slot already allow it. An explicit request to open a PR also approves the ordinary push of your work branch to the PR’s head repository when needed, subject to stricter project instructions.
 - Merge, force-push anything but your own work branch with `--force-with-lease`, push a shared branch, deploy, release, or delete remote data only when the operator explicitly asks for that operation, or when one of those sources names that operation as allowed.
 - "Be fully autonomous" and "don't stop" keep you working. They do not grant either permission.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the session-start hook's external-write limits are in moonpa-mode's External writes section.
 
-Claude Code gets the three limit lines from plugins/mstack/hooks/session-start.sh.
+Claude Code gets the four limit lines from plugins/mstack/hooks/session-start.sh.
 Codex has no hook and reads the same limits from the External writes section of
 moonpa-mode/SKILL.md (ADR-0004). Trimming one of the two must not quietly drop a
 limit from the other. Each hook line has to appear word for word inside a line of
@@ -50,8 +50,8 @@ def check(repo):
     hook = repo / HOOK
     skill = repo / SKILL
     limits = hook_limits(hook.read_text(encoding="utf-8"))
-    if len(limits) != 3:
-        problems.append(f"{HOOK}: expected three external-write limit lines in the hook's context text, found {len(limits)}")
+    if len(limits) != 4:
+        problems.append(f"{HOOK}: expected four external-write limit lines in the hook's context text, found {len(limits)}")
     section = section_lines(skill.read_text(encoding="utf-8"))
     if section is None:
         problems.append(f"{SKILL}: no '{SECTION}' section")
