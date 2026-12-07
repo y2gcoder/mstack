@@ -96,6 +96,7 @@ import contextlib
 import io
 import shutil
 import tempfile
+import tomllib
 from argparse import Namespace
 from unittest import mock
 
@@ -707,6 +708,26 @@ class Denials(unittest.TestCase):
         self.assertTrue(any("head-claude-stale-lock: every Bash call was denied (1 of 1)" in n for n in summary["notes"]))
         self.assertIn("!! ALL BASH CALLS DENIED in head-claude-stale-lock", text)
         self.assertEqual(code, 0)
+
+
+class CodexCommandLine(unittest.TestCase):
+    def test_only_the_isolated_homes_are_set_in_codex_shells(self):
+        room = Path("/tmp/project")
+        homes = {"HOME": '/tmp/isolated "홈😀"\\name\n', "CODEX_HOME": "/tmp/profile=two\x7f"}
+        env = {**homes, "PATH": "/usr/bin", "OPENAI_API_KEY": "fake-key"}
+        inherit = "shell_environment_policy.inherit=none"
+        for project in (False, True):
+            with self.subTest(project=project), mock.patch.object(runtimes.subprocess, "Popen") as launch:
+                launch.return_value.__enter__.return_value.stdout = ()
+                runtimes.run_codex(room, env, None, "go", {}, project=project)
+
+                args = launch.call_args.args[0]
+                self.assertEqual(launch.call_args.kwargs["cwd"], room)
+                self.assertEqual(launch.call_args.kwargs["env"], env)
+                overrides = [value for flag, value in zip(args, args[1:]) if flag == "-c"]
+                self.assertIn(inherit, overrides)
+                config = tomllib.loads("\n".join(value for value in overrides if value != inherit))
+                self.assertEqual(config, {"shell_environment_policy": {"set": homes}})
 
 
 class ClaudeCommandLine(unittest.TestCase):
