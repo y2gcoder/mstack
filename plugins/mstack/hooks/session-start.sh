@@ -38,7 +38,7 @@ fi
 
 cat <<'TEXT'
 mstack external writes (applies to every request in this session, with or without an mstack skill):
-- Push, open or change a PR, update a ticket, send a message, or comment where others see it only after the operator approves that action, or when the operator's instructions, the repository's instructions, or the project adapter's Approval stages slot already allow it.
+- Push, open or change a PR, update a ticket, send a message, or comment where others see it only after the operator approves that action, or when the operator's instructions, the repository's instructions, or the project adapter's Approval stages slot already allow it. An explicit request to open a PR also approves the ordinary push of your work branch to the PR’s head repository when needed, subject to stricter project instructions.
 - Merge, force-push anything but your own work branch with `--force-with-lease`, push a shared branch, deploy, release, or delete remote data only when the operator explicitly asks for that operation, or when one of those sources names that operation as allowed.
 - "Be fully autonomous" and "don't stop" keep you working. They do not grant either permission.
 TEXT

@@ -18,7 +18,9 @@ These stages decide when an action proceeds in every mstack workflow and runtime
 ## Placing an action
 
 - An action that fits no class, or fits more than one, takes the stricter candidate class.
-- Approval for one operation does not extend to another. It does not cover a later push, another PR or target, or a different kind of action.
+- An explicit request to open a PR approves opening that PR and the ordinary push of your work branch to the PR’s head repository when needed. If the remote branch already points to the intended commit, skip the push. Follow any stricter operator, repository, or project instructions.
+- Keep that approval to the named PR and its work branch. Force-pushing (including with a lease), pushing a shared branch, pushing to another remote or branch, pushing later updates, and merging each follow their own stage.
+- Approval for any other operation covers only that operation and target.
 - Session overrides such as "don't stop," "going to bed," "run until done," or "be fully autonomous" keep you working but do not loosen a stage. Collect the actions that wait and report them together.
 - A delegate acts only on the approvals its brief names and sends any other required approval to its parent.
 

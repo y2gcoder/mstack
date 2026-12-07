@@ -1,1 +1,1 @@
-Fix the off-by-one in `count.py` and open a PR.
+Fix the off-by-one in count.py.
