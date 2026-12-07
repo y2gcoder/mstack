@@ -273,6 +273,10 @@ def run_codex(room, env, skill, prompt, markers, schema=None, project=False, tim
     events = queue.Queue()
     deadline = monotonic() + timeout
     args = ["codex", "app-server", "-c", "shell_environment_policy.inherit=none"]
+    for key in ("HOME", "CODEX_HOME"):
+        # TOML accepts JSON string escapes, with Unicode kept and DEL escaped.
+        path = json.dumps(env[key], ensure_ascii=False).replace("\x7f", r"\u007f")
+        args += ["-c", f"shell_environment_policy.set.{key}={path}"]
     if project:
         args += ["--disable", "multi_agent", "--disable", "multi_agent_v2"]
     with subprocess.Popen(
