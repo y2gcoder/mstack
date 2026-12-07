@@ -9,6 +9,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +27,8 @@ from contamination import (
 )
 from judge import JUDGE_POLICY, detect_available, judge_blind, run_judge
 from runtimes import (
-    OWNED_EVAL, RUN_TMP_PARENT, TASK_TIMEOUT, UPSTREAM_SHARPEN, Confinement, Run, home_tool_paths, install_codex,
+    BATCH_PARENT, BATCH_PREFIX, LEGACY_BATCH_PREFIX, OWNED_EVAL, TASK_TIMEOUT, UPSTREAM_SHARPEN,
+    Confinement, Run, claude_isolation_error, claude_version, home_tool_paths, install_codex,
     isolated_env, run_claude, run_codex, sandbox_available,
 )
 
@@ -193,13 +195,19 @@ def revision(ref):
 
 def snapshot(root, commit):
     source = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
-    with tempfile.TemporaryFile() as archive:
+    with tempfile.TemporaryFile(dir=root) as archive:
         subprocess.run(["git", "archive", commit, ".agents/plugins", "plugins/mstack"],
                        stdout=archive, check=True)
         archive.seek(0)
         with tarfile.open(fileobj=archive) as tar:
             tar.extractall(source, filter="data")
     return source
+
+
+def batch_directory():
+    if sys.platform == "darwin":
+        return tempfile.TemporaryDirectory(prefix=BATCH_PREFIX, dir=BATCH_PARENT)
+    return tempfile.TemporaryDirectory(prefix=LEGACY_BATCH_PREFIX)
 
 
 @dataclass
@@ -234,7 +242,7 @@ def run_variant(root, source, env, runtime, skill, prompt, markers, project):
         run = run_codex(room, env, skill, prompt, markers, schema=schema, project=bool(project))
     else:
         run = run_claude(room, env, source / "plugins" / "mstack", skill, prompt, markers,
-                         schema=schema, project=bool(project))
+                         schema=schema, project=bool(project), confine=Confinement(root=root, own=source))
     if project:
         after = project_files(room)
         run.project_changes = changed_paths(before, after)
@@ -243,6 +251,8 @@ def run_variant(root, source, env, runtime, skill, prompt, markers, project):
 
 
 def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project):
+    if runtime == "claude" and (error := claude_isolation_error()):
+        return Session(Run(blocked=error))
     try:
         env = prepare_variant(root, source, runtime, keychain)
         return run_variant(root, source, env, runtime, skill, prompt, markers, project)
@@ -253,12 +263,11 @@ def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project
 def task_session(root, source, runtime, keychain, case, model, slot=None, tmp=None):
     """One fresh run of a task case: build the project, run the request, then check the result.
 
-    `slot` is this run's own folder under `root`, made before any run starts (see `main_task`), that holds its
-    profile and project, and `tmp` its temp folder, made beside the other runs'. On macOS the Claude Code candidate's Bash, `setup.py` and `check.py` run confined, away from
-    the other revisions, the other runs, the run root and the real home, and its `Read`, `Glob` and `Grep` are
-    denied the same places."""
+    `slot` holds this run's profile and project. `tmp` is its short Claude temp folder within the batch."""
+    if runtime == "claude" and (error := claude_isolation_error()):
+        return Session(Run(blocked=error))
     session = Session(Run())
-    confine = Confinement(root=root, own=source, tmp=tmp, tmp_root=tmp.parent if tmp else None)
+    confine = Confinement(root=root, own=source, tmp=tmp)
     home = slot or root
     try:
         env = prepare_variant(home, source, runtime, keychain)
@@ -466,7 +475,7 @@ def main_entry(args, case, parser):
     summary = {"case": name, "revisions": commits, "runtime_versions": {}, "runs": {}, "mechanical": {},
                "contamination": {}, "semantic": None}
     outputs, sessions = {}, {}
-    with tempfile.TemporaryDirectory(prefix="cedar-") as temporary, ThreadPoolExecutor(6) as pool:
+    with batch_directory() as temporary, ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
         planned = []
@@ -573,6 +582,9 @@ def main_entry(args, case, parser):
 def record_versions(summary, runtimes):
     summary["runtime_versions"] = {}
     for runtime in set(runtimes) | {"claude", "codex"}:
+        if runtime == "claude":
+            summary["runtime_versions"][runtime] = claude_version()
+            continue
         try:
             summary["runtime_versions"][runtime] = subprocess.check_output(
                 [runtime, "--version"], text=True, timeout=15, stderr=subprocess.DEVNULL,
@@ -600,6 +612,10 @@ def report(summary, evidence):
     for run_name, found in summary.get("contamination", {}).items():
         kinds = sorted({item["category"] for item in found})
         print(f"!! CONTAMINATED run {run_name}: {', '.join(kinds)} (excluded from comparisons, kept in totals)")
+    isolation_errors = {note for run in summary.get("mechanical", {}).values() if run["status"] == "BLOCKED"
+                        for note in run["notes"] if note.startswith("Claude Code batch isolation")}
+    for reason in sorted(isolation_errors):
+        print(f"!! {reason}")
     print(f"{summary['status']} — {evidence / 'summary.json'}")
 
 
@@ -618,15 +634,13 @@ def main_task(args, cases):
         })
         print(f"BLOCKED — {args.evidence / 'summary.json'}")
         return 2
-    isolation = isolation_record()
+    isolation = isolation_record(runtimes)
     summary = {"cases": [case.name for case in cases], "revisions": commits, "claude_model": args.claude_model,
                "isolation": isolation, "runtime_versions": {}, "runs": {}, "mechanical": {}, "contamination": {}, "denials": {},
                "observations": {}, "comparison": {}, "negative_control": {}, "semantic": {}, "judge": {}, "notes": []}
     if not isolation["confined"]:
         summary["notes"].append(isolation["reason"])
-    with tempfile.TemporaryDirectory(prefix="cedar-") as temporary, \
-            tempfile.TemporaryDirectory(prefix="m59-", dir=RUN_TMP_PARENT) as temp_folders, \
-            ThreadPoolExecutor(6) as pool:
+    with batch_directory() as temporary, ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
         sources = {key: snapshot(root, commit) for key, commit in commits.items()}
         record_versions(summary, runtimes)
@@ -649,7 +663,7 @@ def main_task(args, cases):
         # Every run's folder exists before the first run starts, so the deny rules of a candidate's own
         # `Read`, `Glob` and `Grep` can name the folders of the runs beside it.
         slots = {run_name: Path(tempfile.mkdtemp(prefix="run-", dir=root)) for run_name, *_ in planned}
-        temps = {run_name: Path(temp_folders) / f"r{number}" for number, (run_name, *_) in enumerate(planned, 1)}
+        temps = {run_name: Path(temporary) / f"r{number}" for number, (run_name, *_) in enumerate(planned, 1)}
         for folder in temps.values():
             folder.mkdir()
         jobs = {run_name: (cell, key, runtime, case, pool.submit(
@@ -709,19 +723,23 @@ def main_task(args, cases):
     return EXIT_CODES[summary["status"]]
 
 
-def isolation_record():
+def isolation_record(runtimes):
     """What confines a task candidate's shell and the check on this machine, written to the plan and summary."""
     if sandbox_available():
-        return {"confined": True, "claude_bash": "Claude Code sandbox (no network, writes only to the project and "
-                "the run's temp folder, no reads of the run root or the real home)",
+        record = {"confined": True, "claude_bash": "Claude Code sandbox (no network, writes only to the project and "
+                "the run's temp folder, reads of batch state limited to its own working directories)",
                 "setup_and_check": "sandbox-exec profile (no network, writes only to the run's scratch folder, no "
-                "reads of the run root or the real home)",
-                "tools": "Read, Glob and Grep are denied by permission rule the same places as the shell (the run "
-                "root except the run's own project and bundle, the real home except its tool paths, the shared "
-                "temp folder); Edit and Write are held to the project by permission rule",
-                "not_covered": "an entry made in the real home after a run began is not on the tools' deny list, and "
-                "the audit reports a call that reaches one; Codex candidates use Codex's own workspace-write "
-                "sandbox and read anywhere you can"}
+                "reads of other batch state or the real home outside the script's exceptions)",
+                "tools": "Claude Code restricts Read, Glob and Grep to the run's working directories, with "
+                "exceptions for files Claude Code itself needs; permission rules protect the run profile",
+                "not_covered": "Codex candidates use Codex's own workspace-write sandbox and read anywhere you can"}
+        if "claude" in runtimes and (error := claude_isolation_error()):
+            record.update(confined=False, claude_bash="blocked", tools="blocked", reason=error)
+        return record
+    if sys.platform == "darwin":
+        return {"confined": False, "claude_bash": "blocked", "setup_and_check": "none",
+                "reason": "sandbox-exec is missing: Claude candidates are blocked and Codex case scripts run "
+                          "with your permissions"}
     return {"confined": False, "claude_bash": "none (Bash allowlist only)", "setup_and_check": "none",
             "reason": "No isolation: this machine is not macOS with sandbox-exec, so a candidate's Python, setup.py "
                       "and check.py run with your permissions; the Bash allowlist is not a filesystem boundary"}

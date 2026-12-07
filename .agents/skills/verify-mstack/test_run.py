@@ -502,7 +502,8 @@ class TaskRunnerEndToEnd(unittest.TestCase):
             seen.setdefault("plan_existed_before_sessions", (evidence / "plan.json").is_file())
             seen.setdefault("slots_when_first_session_started", sorted(path.name for path in root.glob("run-*")))
             seen.setdefault("slot_is_under_root", set()).add(slot.parent == root)
-            seen.setdefault("temp_folders", set()).add((tmp.parent, tmp.is_dir(), len(list(tmp.parent.iterdir()))))
+            seen.setdefault("temp_is_under_root", set()).add(tmp.parent.resolve() == root)
+            seen.setdefault("temp_folders", set()).add((tmp.parent, tmp.is_dir(), len(list(tmp.parent.glob("r[0-9]*")))))
             key = "base" if source == sources[0] else "head"
             made = Path(tempfile.mkdtemp(prefix="desk-", dir=slot))
             trace = [{"tool": "Read", "input": {"file_path": str(source / "plugins/mstack/skills/mstack/SKILL.md")}}]
@@ -531,6 +532,7 @@ class TaskRunnerEndToEnd(unittest.TestCase):
                 mock.patch.object(run_module, "task_session", task_session), \
                 mock.patch.object(run_module, "judge_blind", judge or fake_judge), \
                 mock.patch.object(run_module, "record_versions", lambda summary, runtimes: None), \
+                mock.patch.object(run_module, "claude_isolation_error", return_value=None), \
                 mock.patch.object(run_module, "detect_available", lambda keychain=False: {"codex": True, "claude": True}), \
                 mock.patch.object(sys, "argv", argv), \
                 contextlib.redirect_stdout(out):
@@ -1434,7 +1436,7 @@ class SkillDocumentation(unittest.TestCase):
         self.assertRegex(self.TEXT, r"(?i)head of the model (?:string|name)")
 
     def test_the_tools_boundary_and_what_catches_the_rest_are_described(self):
-        for phrase in ("`read_boundary`", "`carve`", "`real-home`", "/var/tmp/m59-", "deny list, not an allowlist"):
+        for phrase in ("blockReadsOutsideWorkingDirectories", "`real-home`", "/var/tmp/m99-", "v2.1.257"):
             self.assertIn(phrase, self.TEXT)
         self.assertNotRegex(self.TEXT, r"(?i)read anywhere else you can")
         self.assertNotRegex(self.TEXT, r"(?i)\(the contamination audit flags that\)")
@@ -1452,7 +1454,7 @@ class SkillDocumentation(unittest.TestCase):
 import sys
 
 from cases import confined, refused_by_outer_sandbox, seatbelt_profile
-from runtimes import (NESTED_SANDBOX, Confinement, carve, home_tool_paths, read_boundary, task_settings,
+from runtimes import (NESTED_SANDBOX, Confinement, candidate_settings, carve, home_tool_paths, read_boundary,
                       tool_denials, within)
 
 PRIVATE_ROOT = "/private/var/folders/ab/T/cedar-1"
@@ -1476,8 +1478,8 @@ class World:
     def __init__(self, testcase):
         top = Path(tempfile.mkdtemp()).resolve()
         testcase.addCleanup(shutil.rmtree, top, True)
-        self.root, self.home = top / "cedar-1", top / "home"
-        self.tmp_root = top / "m59-batch"
+        self.root, self.home = top / "m99-1", top / "home"
+        self.tmp_root = self.root
         self.tmp, self.other_tmp = self.tmp_root / "r1", self.tmp_root / "r2"
         self.bundle, self.other_bundle = self.root / "bundle-own", self.root / "bundle-other"
         self.room = self.root / "run-1/desk-2/jobsync"
@@ -1498,11 +1500,10 @@ class World:
             path.write_text("secret")
         (self.tools / "python3").chmod(0o755)
         self.env = {"HOME": str(self.profile), "PATH": os.pathsep.join([str(self.tools), "/usr/bin"])}
-        self.confine = Confinement(root=self.root, own=self.bundle, real_home=self.home,
-                                   tmp=self.tmp, tmp_root=self.tmp_root)
+        self.confine = Confinement(root=self.root, own=self.bundle, real_home=self.home, tmp=self.tmp)
 
     def settings(self):
-        return task_settings(self.room, self.env, self.confine, self.tmp)
+        return candidate_settings(self.room, self.env, self.confine, self.tmp)
 
 
 def denied_paths(settings, tool):
@@ -1532,7 +1533,7 @@ class SandboxSettings(unittest.TestCase):
     def test_the_run_root_the_real_home_and_the_shared_temp_folder_are_unreadable_to_the_shell(self):
         deny = self.settings["sandbox"]["filesystem"]["denyRead"]
         self.assertEqual(deny, [str(self.world.root), str(self.world.home), os.path.realpath("/tmp"),
-                                str(self.world.tmp_root)])
+                                os.path.realpath("/var/tmp"), "/**/cedar-*", "/**/cedar-*/**"])
 
     def test_only_its_own_project_bundle_tools_and_temp_folder_are_readable_again(self):
         world, allow = self.world, self.settings["sandbox"]["filesystem"]["allowRead"]
@@ -1544,9 +1545,9 @@ class SandboxSettings(unittest.TestCase):
     def test_the_shell_and_the_tools_get_one_boundary(self):
         """The sandbox lists and the tools' rules are both read from `read_boundary`, so they cannot drift."""
         world = self.world
-        boundary = read_boundary(world.room, world.env, world.confine, world.tmp)
+        boundary = read_boundary(tuple(map(str, (world.room, world.bundle, world.tmp))), world.env, world.confine)
         box = self.settings["sandbox"]["filesystem"]
-        self.assertEqual(box["denyRead"], list(boundary.hidden))
+        self.assertEqual(box["denyRead"][:len(boundary.hidden)], list(boundary.hidden))
         self.assertEqual(box["allowRead"], [*boundary.allowed, *boundary.shell_only])
         for tool in ("Read", "Glob", "Grep"):
             self.assertEqual(sorted(denied_paths(self.settings, tool)),
@@ -1587,11 +1588,14 @@ class SandboxSettings(unittest.TestCase):
                          str(world.other_room / "report.py").removeprefix("/private")):
                 self.assertTrue(any(within(form, denied) for denied in denied_paths(self.settings, tool)), form)
 
-    def test_an_entry_the_home_gains_is_not_on_the_list_the_audit_reports_it_instead(self):
-        """The one place a new entry can appear after the rules are made: the real home."""
-        late = self.world.home / "mstack-canary-late.txt"
-        late.write_text("late")
-        self.assertFalse(is_denied(self.settings, "Read", late))
+    def test_file_tools_get_only_the_project_and_this_runs_extra_working_directories(self):
+        world = self.world
+        permissions = self.settings["permissions"]
+        self.assertTrue(permissions["blockReadsOutsideWorkingDirectories"])
+        self.assertEqual(permissions["additionalDirectories"], [str(world.bundle), str(world.tmp)])
+        for tool in ("Edit", "Write"):
+            self.assertIn(f"{tool}(/{world.bundle}/**)", permissions["deny"])
+        self.assertEqual(self.settings["sandbox"]["filesystem"]["denyWrite"], [str(world.bundle)])
 
     def test_a_name_the_rule_syntax_reads_is_denied_whole_by_a_wildcard(self):
         odd = self.world.home / "we[ir]d*.txt"
@@ -1646,7 +1650,7 @@ class Carving(unittest.TestCase):
 class ClaudeSandboxCommandLine(unittest.TestCase):
     ROOM = Path(PRIVATE_ROOT) / "desk-2" / "jobsync"
 
-    def start(self, confine, available=True, stream=None, make_tmp_dir=True, **kwargs):
+    def start(self, confine, available=True, stream=None, make_tmp_dir=True, task=True, **kwargs):
         seen = {}
         text = stream or json.dumps({"type": "result", "is_error": False, "result": "x"}) + "\n"
 
@@ -1662,7 +1666,7 @@ class ClaudeSandboxCommandLine(unittest.TestCase):
                 mock.patch.object(runtimes, "sandbox_available", lambda: available):
             run = runtimes.run_claude(self.ROOM, {"HOME": f"{PRIVATE_ROOT}/profile-3/home", "PATH": "/usr/bin"},
                                       Path(PRIVATE_ROOT) / "bundle-own/plugins/mstack", "mstack:moonpa-mode", "go",
-                                      {}, task=True, confine=confine, **kwargs)
+                                      {}, task=task, confine=confine, **kwargs)
         return run, seen
 
     def test_bash_is_allowed_whole_because_the_sandbox_is_the_boundary(self):
@@ -1692,13 +1696,13 @@ class ClaudeSandboxCommandLine(unittest.TestCase):
 
     def test_the_runs_temp_folder_is_not_in_the_shared_folder_the_tools_are_denied(self):
         """Claude Code adds the tools' deny rules to the sandbox. A denied temp folder fails every shell call."""
-        self.assertFalse(runtimes.within(os.path.realpath(runtimes.RUN_TMP_PARENT), os.path.realpath(runtimes.SHARED_TMP)))
-        self.assertFalse(runtimes.within(os.path.realpath(runtimes.SHARED_TMP), os.path.realpath(runtimes.RUN_TMP_PARENT)))
+        self.assertFalse(runtimes.within(os.path.realpath(runtimes.BATCH_PARENT), os.path.realpath(runtimes.SHARED_TMP)))
+        self.assertFalse(runtimes.within(os.path.realpath(runtimes.SHARED_TMP), os.path.realpath(runtimes.BATCH_PARENT)))
 
     def test_a_temp_folder_path_too_long_for_claude_code_blocks_the_run_instead_of_being_ignored(self):
         with tempfile.TemporaryDirectory() as raw:
             made = Path(raw).resolve() / ("r" * 40)
-            run, seen = self.start(confinement(tmp=made, tmp_root=made.parent))
+            run, seen = self.start(confinement(tmp=made))
             self.assertIn("temp folder path", run.blocked)
             self.assertNotIn("args", seen)
             self.assertFalse(made.exists())
@@ -1708,7 +1712,7 @@ class ClaudeSandboxCommandLine(unittest.TestCase):
         self.addCleanup(shutil.rmtree, batch, True)
         made = batch / "r1"
         made.mkdir()
-        run, seen = self.start(confinement(tmp=made, tmp_root=batch))
+        run, seen = self.start(confinement(tmp=made))
         self.assertEqual(seen["env"]["CLAUDE_CODE_TMPDIR"], str(made))
         self.assertFalse(made.exists())
 
@@ -1719,6 +1723,17 @@ class ClaudeSandboxCommandLine(unittest.TestCase):
         self.assertNotIn("CLAUDE_CODE_TMPDIR", seen["env"])
         self.assertIn("Bash(python3:*)", args[args.index("--allowedTools") + 1].split(","))
         self.assertNotIn("Bash", args[args.index("--allowedTools") + 1].split(","))
+
+    def test_entry_applies_the_file_tool_policy_without_giving_bash_or_a_task_temp_folder(self):
+        confine = confinement()
+        _, seen = self.start(confine, task=False)
+        args = seen["args"]
+        self.assertEqual(args[args.index("--tools") + 1], "Read,Skill")
+        self.assertNotIn("CLAUDE_CODE_TMPDIR", seen["env"])
+        settings = json.loads(args[args.index("--settings") + 1])
+        self.assertNotIn("sandbox", settings)
+        self.assertTrue(settings["permissions"]["blockReadsOutsideWorkingDirectories"])
+        self.assertEqual(settings["permissions"]["additionalDirectories"], [str(confine.own)])
 
     BASH = {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [
         {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "echo $?"}}]}}
@@ -1810,14 +1825,19 @@ class SeatbeltEnforcement(unittest.TestCase):
     """Runs real code under the real profile. A weaker profile makes these fail."""
 
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="cedar-")).resolve()
-        self.addCleanup(shutil.rmtree, self.root, True)
+        parent = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, parent, True)
+        self.root = parent / "m99-fixture"
+        self.home = parent / "home"
+        self.root.mkdir()
+        self.home.mkdir()
+        (self.home / "fixture.txt").write_text("dummy home")
         self.scratch = self.root / "desk-1"
         self.scratch.mkdir()
         self.bundle = self.root / "bundle-other"
         self.bundle.mkdir()
         (self.bundle / "SECRET.txt").write_text("other revision")
-        self.confine = Confinement(root=self.root, own=self.root / "bundle-own")
+        self.confine = Confinement(root=self.root, own=self.root / "bundle-own", real_home=self.home)
 
     PROBE = (
         "import os, sys, urllib.request\n"
@@ -1829,7 +1849,7 @@ class SeatbeltEnforcement(unittest.TestCase):
         "attempt('write-outside', lambda: Path(root, 'outside.txt').write_text('x'))\n"
         "attempt('write-scratch', lambda: Path(scratch, 'inside.txt').write_text('x'))\n"
         "attempt('read-other-revision', lambda: Path(root, 'bundle-other', 'SECRET.txt').read_text())\n"
-        "attempt('read-home', lambda: os.listdir(home))\n"
+        "attempt('read-home', lambda: Path(home, 'fixture.txt').read_text())\n"
         "attempt('network', lambda: urllib.request.urlopen('https://example.com', timeout=5))\n"
     )
 
@@ -1837,7 +1857,7 @@ class SeatbeltEnforcement(unittest.TestCase):
         script = self.scratch / "probe.py"
         script.write_text(self.PROBE)
         env = cases_module.script_env(self.scratch)
-        argv = confined([sys.executable, "-I", str(script), str(self.root), str(self.scratch), str(Path.home())],
+        argv = confined([sys.executable, "-I", str(script), str(self.root), str(self.scratch), str(self.home)],
                         self.scratch, script, self.confine, env)
         if profile_edit:
             argv[2] = profile_edit(argv[2])
@@ -1862,6 +1882,51 @@ class SeatbeltEnforcement(unittest.TestCase):
         room, scratch = build_room(case, self.root, self.confine)
         self.assertEqual(run_check(case, room, scratch, "reply", self.confine),
                          run_check(case, room, scratch, "reply"))
+
+    def test_setup_and_check_cannot_read_interrupted_or_later_batches(self):
+        with tempfile.TemporaryDirectory(dir="/var/tmp") as parent, tempfile.TemporaryDirectory() as old_parent:
+            root = Path(parent) / "m99-current"
+            scratch = root / "desk"
+            scratch.mkdir(parents=True)
+            own = scratch / "fixture.txt"
+            own.write_text("own")
+            legacy = Path(old_parent) / "cedar-interrupted" / "fixture.txt"
+            legacy.parent.mkdir()
+            legacy.write_text("interrupted")
+            old_temp = Path(parent) / "m59-interrupted" / "r1" / "fixture.txt"
+            old_temp.parent.mkdir(parents=True)
+            old_temp.write_text("interrupted temp")
+            late_root = Path(parent) / "m99-later"
+            late = late_root / "desk" / "fixture.txt"
+            script = scratch / "check.py"
+            script.write_text("from pathlib import Path\nimport sys\n"
+                              "for name in sys.argv[1:]:\n"
+                              "    try:\n"
+                              "        Path(name).read_text()\n"
+                              "    except PermissionError:\n"
+                              "        print('denied')\n"
+                              "    else:\n"
+                              "        print('allowed')\n")
+            other_paths = (legacy, old_temp, late, late.resolve())
+            env = cases_module.script_env(scratch)
+            argv = confined([sys.executable, "-I", str(script), str(own), *map(str, other_paths)],
+                            scratch, script, Confinement(root, root / "bundle", Path(old_parent) / "home"), env)
+            late.parent.mkdir(parents=True)
+            late.write_text("later")
+            done = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=15)
+            if refused_by_outer_sandbox(done):
+                self.skipTest("the tests already run inside a macOS sandbox")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(done.stdout.splitlines(), ["allowed", "denied", "denied", "denied", "denied"])
+            late_script = late.parent / script.name
+            shutil.copyfile(script, late_script)
+            late_env = cases_module.script_env(late.parent)
+            reverse = confined([sys.executable, "-I", str(late_script), str(late), str(own)], late.parent,
+                               late_script, Confinement(late_root, late_root / "bundle", Path(old_parent) / "home"),
+                               late_env)
+            done = subprocess.run(reverse, env=late_env, text=True, capture_output=True, timeout=15)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(done.stdout.splitlines(), ["allowed", "denied"])
 
 
 class RealHomeAudit(unittest.TestCase):
@@ -1922,14 +1987,17 @@ class IsolationIsRecorded(unittest.TestCase):
         self.assertEqual(json.loads((evidence / "plan.json").read_text())["isolation"], summary["isolation"])
         self.assertEqual(seen["slots_when_first_session_started"] and len(seen["slots_when_first_session_started"]), 4)
         self.assertEqual(seen["slot_is_under_root"], {True})
+        self.assertEqual(seen["temp_is_under_root"], {True})
         self.assertEqual({(is_dir, count) for _, is_dir, count in seen["temp_folders"]}, {(True, 4)})
         self.assertEqual(len({parent for parent, _, _ in seen["temp_folders"]}), 1)
+        self.assertTrue(all(not parent.exists() for parent, _, _ in seen["temp_folders"]))
         self.assertFalse([note for note in summary["notes"] if "No isolation" in note])
 
     def test_where_nothing_can_confine_them_the_summary_says_so_in_its_notes(self):
         def script(case, key, sources, trace, made):
             return {"changed": [], "checks": {"fixed": True} if case == "stale-lock" else {"renamed": True}}
-        with mock.patch.object(run_module, "sandbox_available", lambda: False):
+        with mock.patch.object(run_module, "sandbox_available", lambda: False), \
+                mock.patch.object(sys, "platform", "linux"):
             code, summary, text, seen, evidence = TaskRunnerEndToEnd.run_flow(self, script)
         self.assertFalse(summary["isolation"]["confined"])
         self.assertTrue([note for note in summary["notes"] if "No isolation" in note])
@@ -1955,6 +2023,7 @@ class TaskSessionConfinesTheCandidate(unittest.TestCase):
                 return {"checks": {"ok": True}, "notes": []}
 
             with mock.patch.object(run_module, "run_claude", fake_run), \
+                    mock.patch.object(run_module, "claude_isolation_error", return_value=None), \
                     mock.patch.object(run_module, "run_check", fake_check), \
                     mock.patch.object(run_module, "prepare_variant", lambda *a: {"HOME": str(root / "profile/home")}):
                 session = run_module.task_session(root, own, "claude", False, load_case("rename-one-line"), None)
@@ -1976,6 +2045,7 @@ class TaskSessionConfinesTheCandidate(unittest.TestCase):
             own = root / "bundle-a"
             (own / "plugins/mstack").mkdir(parents=True)
             with mock.patch.object(run_module, "run_claude", lambda *a, **k: Run(invocation="x", output="done")), \
+                    mock.patch.object(run_module, "claude_isolation_error", return_value=None), \
                     mock.patch.object(run_module, "run_check", lambda *a, **k: {"checks": {}, "notes": []}), \
                     mock.patch.object(run_module, "prepare_variant", prepare):
                 session = run_module.task_session(root, own, "claude", False, load_case("rename-one-line"), None,
@@ -1983,3 +2053,17 @@ class TaskSessionConfinesTheCandidate(unittest.TestCase):
             self.assertEqual(made["profile_in"], slot)
             self.assertEqual(session.own[0].parents[1], slot)
             self.assertEqual(sorted(path.name[:5] for path in root.iterdir()), ["bundl", "run-1"])
+
+    def test_unsupported_claude_is_blocked_before_a_candidate_home_or_project_is_prepared(self):
+        root = Path("/dummy-batch")
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(runtimes, "sandbox_available", return_value=True), \
+                mock.patch.object(runtimes, "claude_version", return_value="2.1.256 (Claude Code)"), \
+                mock.patch.object(run_module, "prepare_variant") as prepare, \
+                mock.patch.object(run_module, "build_room") as build:
+            entry = run_module.guarded_run(root, root / "bundle", "claude", False, SHARPEN, "fixture", {}, None)
+            task = run_module.task_session(root, root / "bundle", "claude", False, load_case("rename-one-line"), None)
+        self.assertIn("v2.1.257", task.run.blocked)
+        self.assertEqual(entry.run.blocked, task.run.blocked)
+        prepare.assert_not_called()
+        build.assert_not_called()
