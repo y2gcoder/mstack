@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 
 from blinding import blind_answer, blind_leaks
@@ -23,7 +24,7 @@ from cases import (
 from contamination import (
     CONTAMINATION_LIMITS, Scope, audit, checkout_roots, real, shell_targets, strings, under,
 )
-from judge import JUDGE_POLICY, detect_available, judge_blind
+from judge import JUDGE_POLICY, detect_available, judge_blind, run_judge
 from runtimes import (
     OWNED_EVAL, RUN_TMP_PARENT, TASK_TIMEOUT, UPSTREAM_SHARPEN, Confinement, Run, home_tool_paths, install_codex,
     isolated_env, run_claude, run_codex, sandbox_available,
@@ -339,8 +340,10 @@ def attest_blind(root, evidence, runs, replies, request, case, keychain, suffix=
         verdict, record, judge_run = None, {"status": "BLOCKED", "attempts": [], "selected": None, "limitations": [],
                                             "reason": "Distinct judge model family could not be confirmed"}, None
     else:
-        verdict, record, judge_run = judge_blind(
-            packet, models, root, evidence, keychain, available, validate)
+        with tempfile.TemporaryDirectory(prefix="judge-", dir=root) as temporary:
+            verdict, record, judge_run = judge_blind(
+                packet, models, Path(temporary), evidence, keychain, available, validate,
+                runner=partial(run_judge, suffix=suffix))
     record["policy"] = JUDGE_POLICY
     save(evidence, f"blind-judge{suffix}.json", {"record": record, "response": asdict(judge_run) if judge_run else None})
     save(evidence, f"label-map{suffix}.json", mapping)

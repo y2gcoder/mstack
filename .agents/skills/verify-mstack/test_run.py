@@ -95,12 +95,14 @@ class BlindReply(unittest.TestCase):
 import contextlib
 import io
 import shutil
+import sys
 import tempfile
 import tomllib
 from argparse import Namespace
 from unittest import mock
 
 import cases as cases_module
+import judge as judge_module
 import run as run_module
 import runtimes
 from cases import CaseError, build_room, list_cases, load_case, rubric_criteria, run_check
@@ -485,7 +487,7 @@ class Comparison(unittest.TestCase):
 class TaskRunnerEndToEnd(unittest.TestCase):
     """The whole task flow with every model session replaced by a scripted one."""
 
-    def run_flow(self, script):
+    def run_flow(self, script, case_names=("stale-lock", "rename-one-line"), judge=None):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         evidence = tmp / "evidence"
@@ -520,21 +522,74 @@ class TaskRunnerEndToEnd(unittest.TestCase):
             return verdict, {"status": "PASS", "attempts": [], "selected": {"runtime": "codex", "models": ["gpt-x"],
                              "requested_model": None, "cross_vendor": True}, "limitations": limits, "reason": None}, Run(output="{}")
 
-        args = Namespace(base="main", head="HEAD", runtime="claude", evidence=evidence, claude_keychain=False,
-                         trials=1, claude_model=None)
-        cases = [load_case("stale-lock"), load_case("rename-one-line")]
+        argv = ["run.py", "--base", "main", "--runtime", "claude", "--evidence", str(evidence), "--no-negative-controls"]
+        for name in case_names:
+            argv.extend(("--case", name))
         out = io.StringIO()
         with mock.patch.object(run_module, "revision", lambda ref: ("a" if ref == "main" else "b") * 40), \
                 mock.patch.object(run_module, "snapshot", snapshot), \
                 mock.patch.object(run_module, "task_session", task_session), \
-                mock.patch.object(run_module, "judge_blind", fake_judge), \
+                mock.patch.object(run_module, "judge_blind", judge or fake_judge), \
                 mock.patch.object(run_module, "record_versions", lambda summary, runtimes: None), \
                 mock.patch.object(run_module, "detect_available", lambda keychain=False: {"codex": True, "claude": True}), \
+                mock.patch.object(sys, "argv", argv), \
                 contextlib.redirect_stdout(out):
-            code = run_module.main_task(args, cases)
+            code = run_module.main()
         return code, json.loads((evidence / "summary.json").read_text()), out.getvalue(), seen, evidence
 
     PASSING = {"a": True}
+
+    def assert_judged_cases(self, *case_names):
+        model = "gpt-6.2-sol"
+        judge_folders = []
+
+        def run_codex(room, env, skill, prompt, markers, **kwargs):
+            packet = json.loads(prompt.split("\n\n", 1)[1])
+            request = packet["request"]
+            judge_folders.append((room, Path(env["HOME"])))
+            rollout = Path(env["CODEX_HOME"]) / "sessions" / "rollout-test.jsonl"
+            rollout.parent.mkdir()
+            rollout.write_text(json.dumps({"type": "turn_context", "payload": {"model": model, "request": request}}) + "\n")
+            verdict = {label: {criterion: {"pass": True, "reason": request}
+                               for criterion in rubric_criteria(packet["criteria"])} for label in packet["replies"]}
+            return Run(output=json.dumps(verdict), models=[model])
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "", "CODEX_HOME": os.devnull}), \
+                mock.patch.object(judge_module, "run_codex", run_codex):
+            code, summary, _, _, evidence = self.run_flow(
+                lambda *args: {"changed": [], "checks": {"ok": True}}, case_names, judge_blind)
+
+        self.assertEqual(code, 0, summary)
+        self.assertEqual(len(judge_folders), len(case_names))
+        rooms, homes = map(set, zip(*judge_folders))
+        self.assertEqual(len(rooms), len(case_names))
+        self.assertEqual(len(homes), len(case_names))
+        rollout_paths = set()
+        for name in case_names:
+            with self.subTest(case=name):
+                case = load_case(name)
+                semantic = summary["semantic"][name]
+                self.assertEqual(semantic["status"], "PASS")
+                expected_runs = {f"{key}-claude-{name}" for key in ("base", "head")}
+                expected_scores = {criterion: {"pass": True, "reason": case.request} for criterion in case.criteria}
+                self.assertEqual(semantic["verdict"], dict.fromkeys(expected_runs, expected_scores))
+                attempt, = summary["judge"][name]["attempts"]
+                rollout = evidence / attempt["evidence"]
+                self.assertEqual(json.loads(rollout.read_text())["payload"]["request"], case.request)
+                rollout_paths.add(rollout)
+                packet = json.loads((evidence / f"blind-packet-{name}.json").read_text())
+                mapping = json.loads((evidence / f"label-map-{name}.json").read_text())
+                result = json.loads((evidence / f"blind-judge-{name}.json").read_text())
+                self.assertEqual(packet["request"], case.request)
+                self.assertEqual(set(mapping.values()), expected_runs)
+                self.assertEqual(json.loads(result["response"]["output"]), dict.fromkeys(mapping, expected_scores))
+        self.assertEqual(len(rollout_paths), len(case_names))
+
+    def test_two_judged_cases_keep_their_own_work_and_evidence(self):
+        self.assert_judged_cases("stale-lock", "reverify-scope")
+
+    def test_single_judged_case_keeps_its_evidence(self):
+        self.assert_judged_cases("stale-lock")
 
     def test_clean_run_improves_one_case_and_the_control_stays_flat(self):
         def script(case, key, sources, trace, made):

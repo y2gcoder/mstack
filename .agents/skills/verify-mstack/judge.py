@@ -104,7 +104,7 @@ def rollout_models(codex_home):
     return found, files
 
 
-def run_judge(option, packet, root, index, keychain, evidence):
+def run_judge(option, packet, root, index, keychain, evidence, *, suffix=""):
     """One judge session. Returns (Run, info) where info records the model the session reported."""
     home, room = root / f"reader-{index}", root / f"library-{index}"
     room.mkdir()
@@ -120,7 +120,7 @@ def run_judge(option, packet, root, index, keychain, evidence):
             if models:
                 info["metadata_sources"].append("session file turn_context")
                 if files:
-                    target = evidence / f"judge-{index}-session.jsonl"
+                    target = evidence / f"judge{suffix}-{index}-session.jsonl"
                     shutil.copyfile(files[-1], target)
                     info["evidence"] = target.name
             info["models"] = sorted(set(run.models) | set(models))
