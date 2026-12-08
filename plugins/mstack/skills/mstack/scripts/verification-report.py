@@ -2,6 +2,8 @@
 """Render a staged verification manifest as a portable, static HTML report."""
 
 import argparse
+import base64
+import hashlib
 import json
 import re
 import shutil
@@ -111,6 +113,34 @@ a { color: var(--link); text-underline-offset: .16em; }
 figure { border: 1px solid var(--line); border-radius: .25rem; padding: .75rem; }
 img, video { display: block; max-inline-size: 100%; block-size: auto; margin-block-start: .5rem; }
 video { inline-size: 100%; background: var(--paper); }
+.capture-link { display: block; cursor: zoom-in; }
+.capture-link span { display: inline-flex; align-items: center; min-block-size: var(--target-size); }
+.capture-dialog {
+  box-sizing: border-box;
+  inline-size: min(94vi, 96rem);
+  max-block-size: 92dvb;
+  padding: clamp(.75rem, 2vw, 1.5rem);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.capture-dialog:modal { overscroll-behavior: contain; }
+.capture-dialog::backdrop {
+  background: rgb(23 37 49 / .8);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.capture-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-block-start: .5rem;
+}
+.capture-controls button { min-block-size: var(--target-size); font: inherit; }
+.capture-dialog img { margin-inline: auto; }
 details { margin-block-start: .5rem; border-block-start: 1px solid var(--line); }
 details summary { cursor: pointer; padding-block: .5rem; }
 details summary code { margin-inline: .375rem; }
@@ -126,6 +156,47 @@ pre {
   details summary { padding-block: .875rem; }
 }
 """
+
+
+CAPTURE_DIALOG = """
+<dialog class="capture-dialog" id="capture-dialog" aria-labelledby="capture-title" closedby="any">
+  <h1 id="capture-title"></h1>
+  <div class="capture-controls">
+    <form method="dialog"><button autofocus>Close</button></form>
+    <a id="capture-original" target="_blank" rel="noopener">Open original in a new tab</a>
+  </div>
+  <img id="capture-image" alt="">
+</dialog>
+"""
+
+CAPTURE_SCRIPT = """
+const captureDialog = document.querySelector("#capture-dialog");
+const captureTitle = document.querySelector("#capture-title");
+const captureImage = document.querySelector("#capture-image");
+const captureOriginal = document.querySelector("#capture-original");
+
+if (typeof captureDialog.showModal === "function") {
+  for (const link of document.querySelectorAll(".capture-link")) {
+    link.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 ||
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+
+      const thumbnail = link.querySelector("img");
+      captureTitle.textContent = thumbnail.alt;
+      captureImage.alt = thumbnail.alt;
+      captureImage.src = link.href;
+      captureOriginal.href = link.href;
+      captureDialog.showModal();
+      captureDialog.scrollTop = 0;
+      event.preventDefault();
+    });
+  }
+}
+"""
+
+CAPTURE_SCRIPT_HASH = base64.b64encode(hashlib.sha256(CAPTURE_SCRIPT.encode("utf-8")).digest()).decode("ascii")
 
 
 @dataclass(frozen=True)
@@ -266,7 +337,10 @@ def artifact_markup(artifact, caption_id):
     if artifact.media_type is None:
         return f'<figure><a href="{url}" download>Download {label}</a></figure>'
     if artifact.media_type.startswith("image/"):
-        media = f'<img src="{url}" alt="{label}">'
+        media = (
+            f'<a class="capture-link" href="{url}" target="_blank" rel="noopener">'
+            f'<img src="{url}" alt="{label}"><span>Enlarge</span></a>'
+        )
     else:
         media = (
             f'<video controls preload="metadata" aria-labelledby="{caption_id}">'
@@ -332,13 +406,19 @@ def render_html(report):
         if overview else ""
     )
     content = "\n".join(run_markup(run, index) for index, run in enumerate(runs, 1))
+    has_images = any(
+        artifact.media_type and artifact.media_type.startswith("image/")
+        for run in runs for artifact in run["artifacts"]
+    )
+    capture = f"{CAPTURE_DIALOG}<script>{CAPTURE_SCRIPT}</script>" if has_images else ""
+    script_policy = f" script-src 'sha256-{CAPTURE_SCRIPT_HASH}';" if has_images else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; img-src 'self' file:; media-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+        content="default-src 'none'; img-src 'self' file:; media-src 'self' file:; style-src 'unsafe-inline';{script_policy} base-uri 'none'; form-action 'none'">
   <title>Verification report · {repository}</title>
   <style>{STYLES}</style>
 </head>
@@ -360,6 +440,7 @@ def render_html(report):
     <h2 id="runs">Run details</h2>
     {content or "<p>No runs were completed.</p>"}
   </main>
+  {capture}
 </body>
 </html>
 """

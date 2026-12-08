@@ -16,7 +16,7 @@ Run the renderer with Python 3.10 or later. Resolve it from the installed mstack
 python3 "$renderer" "$evidence_dir/manifest.json" "$report_dir"
 ```
 
-Set `renderer` to that helper path, `evidence_dir` to the directory holding the manifest, and `report_dir` to a new directory under a parent that survives teardown. Open `index.html` and verify the relevant attachments after cleanup. Keep the report directory together when moving it. Use a fresh evidence directory and output directory on every new run.
+Set `renderer` to that helper path, `evidence_dir` to the directory holding the manifest, and `report_dir` to a new directory under a parent that survives teardown. Open `index.html` and verify the relevant attachments after cleanup. Click a screenshot to enlarge it in the report. Use **Open original in a new tab** to view the original file at full resolution. Keep the report directory together when moving it. Use a fresh evidence directory and output directory on every new run.
 
 ```json
 {
