@@ -2,10 +2,9 @@
 """Check that relative Markdown links under plugins/mstack/skills point at a file and a heading that exist.
 
 Moving a section between reference files breaks links that nothing else
-notices, and the bundled pstack files point at mstack headings such as
-model-profiles.md#worker-kickoff and project-adapter.md#slots, which the
-bundle cannot be edited to follow (ADR-0003). Run it before a change that
-moves or renames a reference file or heading.
+notices, and the playbooks and workflows point at headings such as
+model-profiles.md#worker-kickoff and project-adapter.md#slots. Run it before
+a change that moves or renames a reference file or heading.
 
 Links inside fenced code blocks and external links (a URL scheme) are skipped.
 A link into a non-Markdown file is checked for the file only.

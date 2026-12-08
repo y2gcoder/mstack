@@ -1,8 +1,8 @@
 # ADR-0003: pstack 원본의 방향을 기본으로 따른다
 
-상태: 채택
+상태: superseded by ADR-0008
 
-[ADR-0002](0002-track-pstack-selectively.md)를 대체한다.
+[ADR-0002](0002-track-pstack-selectively.md)를 대체한다. [ADR-0008](0008-maintain-workflows-natively.md)이 이를 대체한다.
 
 ## 맥락
 

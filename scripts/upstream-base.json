@@ -1,7 +1,0 @@
-{
-  "repository": "https://github.com/cursor/plugins.git",
-  "directory": "pstack",
-  "commit": "8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b",
-  "version": "0.15.51",
-  "bundle": "plugins/mstack/skills/mstack/upstream/pstack"
-}

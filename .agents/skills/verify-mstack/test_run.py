@@ -3,8 +3,45 @@ import os
 import unittest
 from pathlib import Path
 
-from run import CASE, SHARPEN, check_help, check_route, blind_answer, cell_totals, preregistration, trial_runs
+import tempfile
+
+from run import (
+    CASE, SHARPEN, check_help, check_route, blind_answer, cell_totals, locate, preregistration, reflect_markers,
+    sharpen_markers, trial_runs,
+)
 from runtimes import Run
+
+
+class RevisionLayouts(unittest.TestCase):
+    """A historical revision keeps a workflow under the removed pstack bundle, a later one in the skill itself."""
+
+    def revision(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for rel, text in files.items():
+            path = Path(tmp.name) / "plugins/mstack/skills" / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return tmp.name
+
+    def test_sharpen_marker_is_found_in_either_layout(self):
+        legacy = self.revision({
+            "sharpen/SKILL.md": "Follow the entry point instructions.",
+            "mstack/upstream/pstack/skills/sharpen/SKILL.md": "I want a deeper version of this task",
+        })
+        native = self.revision({"sharpen/SKILL.md": "I want a deeper version of this task"})
+        self.assertEqual(list(sharpen_markers(legacy)), ["mstack/upstream/pstack/skills/sharpen/SKILL.md"])
+        self.assertEqual(list(sharpen_markers(native)), ["sharpen/SKILL.md"])
+
+    def test_reflect_markers_follow_the_revision_and_the_legacy_flag(self):
+        legacy = self.revision({"mstack/upstream/pstack/skills/reflect/SKILL.md": "Spawn three reviewers in parallel"})
+        native = self.revision({"reflect/SKILL.md": "Mine this conversation for durable learnings"})
+        self.assertEqual(list(reflect_markers(legacy, True))[0], "mstack/upstream/pstack/skills/reflect/SKILL.md")
+        self.assertEqual(list(reflect_markers(native, False))[0], "reflect/SKILL.md")
+
+    def test_a_missing_marker_falls_back_to_the_first_path(self):
+        empty = self.revision({"other.md": "x"})
+        self.assertEqual(locate(empty, ("a.md", "b.md"), "marker"), "a.md")
 
 
 class HelpClaims(unittest.TestCase):

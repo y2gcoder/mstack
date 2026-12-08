@@ -226,7 +226,9 @@ def task_allowed(room, sandboxed=False):
     return ",".join(("Read", "Glob", "Grep", "Skill", "Agent", *writes, *(("Bash",) if sandboxed else TASK_BASH)))
 
 
-UPSTREAM_SHARPEN = "mstack/upstream/pstack/skills/sharpen/SKILL.md"
+# A revision before the pstack bundle was removed keeps Sharpen under mstack/upstream/pstack/skills/.
+SHARPEN_MARKER = "I want a deeper version of this task"
+SHARPEN_PATHS = ("sharpen/SKILL.md", "mstack/upstream/pstack/skills/sharpen/SKILL.md")
 OWNED_EVAL = "mstack/references/eval.md"
 
 

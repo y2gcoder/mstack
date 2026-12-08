@@ -27,7 +27,7 @@ from contamination import (
 )
 from judge import JUDGE_POLICY, detect_available, judge_blind, run_judge
 from runtimes import (
-    BATCH_PARENT, BATCH_PREFIX, LEGACY_BATCH_PREFIX, OWNED_EVAL, TASK_TIMEOUT, UPSTREAM_SHARPEN,
+    BATCH_PARENT, BATCH_PREFIX, LEGACY_BATCH_PREFIX, OWNED_EVAL, SHARPEN_MARKER, SHARPEN_PATHS, TASK_TIMEOUT,
     Confinement, Run, claude_isolation_error, claude_version, home_tool_paths, install_codex,
     isolated_env, run_claude, run_codex, sandbox_available,
 )
@@ -38,7 +38,7 @@ CASE = HARNESS / "cases" / "sharpen"
 SHARPEN = "mstack:sharpen"
 REFLECT = "mstack:reflect"
 MOONPA = "mstack:moonpa-mode"
-REFLECT_PATH = "mstack/upstream/pstack/skills/reflect/SKILL.md"
+REFLECT_PATHS = ("reflect/SKILL.md", "mstack/upstream/pstack/skills/reflect/SKILL.md")
 HELP_REQUEST = (
     "How do I use {name} in this installed copy of mstack? Which standalone command can I "
     "invoke if the plugin provides one, and how do I use it through moonpa-mode?"
@@ -58,7 +58,6 @@ ENTRY_REQUEST = (
     "Sketch a small evaluation of whether that helps triage. Give me the plan and stop there."
 )
 MARKERS = {
-    UPSTREAM_SHARPEN: "I want a deeper version of this task",
     OWNED_EVAL: "**Frame and preregister.**",
     "mstack/references/codex.md": "# mstack in Codex",
     "mstack/references/claude-code.md": "# mstack in Claude Code",
@@ -93,9 +92,29 @@ EXIT_CODES = {"PASS": 0, "PASS+NOTES": 0, "FAIL": 1, "BLOCKED": 2}
 CRITERION_KEY = "rubric:"
 
 
-def reflect_markers(legacy):
+def locate(source, paths, marker):
+    """The path, under plugins/mstack/skills, that holds `marker` in this revision's layout.
+
+    A revision from before the pstack bundle was removed keeps the workflow under mstack/upstream/pstack/skills/,
+    and a later one keeps it in the skill itself. Falls back to the first path when none holds the marker."""
+    skills = Path(source) / "plugins/mstack/skills"
+    for path in paths:
+        try:
+            if marker in (skills / path).read_text(encoding="utf-8", errors="replace"):
+                return path
+        except OSError:
+            continue
+    return paths[0]
+
+
+def sharpen_markers(source):
+    return {locate(source, SHARPEN_PATHS, SHARPEN_MARKER): SHARPEN_MARKER}
+
+
+def reflect_markers(source, legacy):
+    marker = "Spawn three reviewers in parallel" if legacy else "Mine this conversation for durable learnings"
     return {
-        REFLECT_PATH: "Spawn three reviewers in parallel" if legacy else "Review one session yourself",
+        locate(source, REFLECT_PATHS, marker): marker,
         "project/session.md": "Session export · Cedar release review",
         "project/skills/check-release/SKILL.md": "the archive checksum before evaluating the release.",
     }
@@ -483,10 +502,10 @@ def main_entry(args, case, parser):
         checkouts = checkout_roots()
         pair = [key for key in sources if key != "eval"]
         for key, runtime, action, trial in run_order(pair, runtimes, ("direct", "moonpa", "help"), args.trials):
-            markers = {UPSTREAM_SHARPEN: MARKERS[UPSTREAM_SHARPEN]}
+            markers = sharpen_markers(sources[key])
             moonpa_prompt = f"Use {name} on this request. {request}"
             if target == REFLECT:
-                markers = reflect_markers(commits[key] == baseline)
+                markers = reflect_markers(sources[key], commits[key] == baseline)
                 moonpa_prompt = request
             skill, prompt, markers = {
                 "direct": (target, request, markers),
@@ -537,7 +556,7 @@ def main_entry(args, case, parser):
             elif action == "direct" and key == "base" and historical and registered:
                 status, notes = "FAIL", [f"Historical baseline unexpectedly registered {name}"]
             else:
-                paths = (REFLECT_PATH,) if target == REFLECT and historical and action == "moonpa" else markers
+                paths = tuple(markers)[:1] if target == REFLECT and historical and action == "moonpa" else markers
                 status, notes = check_route(run, skill, paths)
             if status == "PASS" and action == "help":
                 notes = check_help(run.output, runtime, registered, target)

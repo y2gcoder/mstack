@@ -6,7 +6,7 @@
 
 코드 조사, 버그 수정, 기능 설계 등을 요청하면 기본 스킬 [`moonpa-mode`](plugins/mstack/skills/moonpa-mode/SKILL.md)가 자동으로 선택된다. 직접 실행하려면 Codex에서 `$`를 입력해 `mstack:moonpa-mode`를 선택하거나 Claude Code에서 `/mstack:moonpa-mode`를 입력한 뒤 요청을 적는다. `mstack:help`에서 `how`, `in-your-own-words`, `interrogate`, `sharpen`, `reflect`, `reframe`, `statechart`, 프로젝트 검증 스킬 생성과 PR 독립 검증을 직접 호출하는 방법을 볼 수 있다. [0.4.0의 pstack 반영 내역](docs/pstack-0.4.0.md)에 각 기능의 출처를, [pstack 0.15.51 변경 검토 기록](docs/pstack-0.15.51.md)에 0.15.51까지의 원본 변경에서 흡수하거나 건너뛰거나 보류한 것을 정리했다.
 
-세션에서 다시 적용할 교훈을 찾으려면 Codex에서 `$mstack:reflect`를 선택하거나 Claude Code에서 `/mstack:reflect`를 입력한다. `moonpa-mode`에서 `reflect`를 요청해도 [같은 절차](plugins/mstack/skills/mstack/upstream/pstack/skills/reflect/SKILL.md)를 실행한다. 현재 에이전트가 세션을 검토해 기존 스킬의 수정안을 내고, 승인을 받은 뒤 적용한다.
+세션에서 다시 적용할 교훈을 찾으려면 Codex에서 `$mstack:reflect`를 선택하거나 Claude Code에서 `/mstack:reflect`를 입력한다. `moonpa-mode`에서 `reflect`를 요청해도 [같은 절차](plugins/mstack/skills/reflect/SKILL.md)를 실행한다. 현재 에이전트가 세션을 검토해 기존 스킬의 수정안을 내고, 승인을 받은 뒤 적용한다.
 
 ## 사용자 모델 프로필
 
@@ -33,29 +33,17 @@ claude plugin validate .
 
 [저장소의 verify-mstack](.agents/skills/verify-mstack/SKILL.md)에서 두 Git 리비전의 `sharpen`과 `reflect`를 실제 Codex와 Claude Code 세션으로 비교하고 로컬 실행 기록을 확인할 수 있다.
 
-### pstack 원본의 변경 확인
-
-원본이 새 버전으로 올라갔을 때, 무엇이 바뀌었고 번들이 어디까지 따라갔는지 파일 단위로 본다.
+### 검사 스크립트
 
 ```sh
-mise run upstream:diff                                      # 기준 커밋과 원본 기본 브랜치 끝을 비교
-mise run upstream:diff -- --to eb55343 --path skills/how    # 대상 버전과 경로를 지정
-mise run upstream:test                                      # 스크립트 테스트(네트워크 없음)
+mise run scripts:test      # scripts/의 링크·훅 문구 검사 테스트(네트워크 없음)
+mise run check:links       # plugins/mstack/skills의 상대 Markdown 링크 검사
+mise run check:hook-sync   # 세션 시작 훅의 외부 쓰기 한계 문구 검사
+mise run verify:test       # verify-mstack 러너 테스트
 ```
 
-`--from`의 기본값은 번들의 기준 커밋이고, `--to`의 기본값은 원본의 기본 브랜치 끝이다. 둘 다 전체·짧은 커밋 ID, 브랜치, 태그를 받는다. `--path`는 `pstack/` 기준 경로 접두사나 글롭이고 여러 번 줄 수 있다. `--offline`은 캐시만 쓴다.
-
-원본은 `${XDG_CACHE_HOME:-~/.cache}/mstack/upstream-diff`에 부분 복제로 두어 저장소에 들어가지 않는다. 같은 버전을 다시 비교하면 캐시를 쓰고 결과도 같다. 결과는 같은 캐시 아래 `reports/<from>..<to>/`에 `upstream-diff.md`(분류와 영역별 요약), `.tsv`, `.json`으로 쓰고 `--out`으로 위치를 바꾼다. 원본이 바꾼 파일은 이렇게 나뉜다.
-
-- `same-as-from`: 번들이 기준 버전 그대로다. 흡수 후보다.
-- `same-as-to`: 번들이 이미 새 버전이다.
-- `diverged-annotation`: 번들이 기준 버전에 줄만 더했다. 원본 변경은 흡수하지 않은 것이다.
-- `diverged`: 번들이 두 버전과 모두 다르다.
-- `added-missing`, `deleted-present`, `deleted-absent`, `modified-removed`: 원본이 추가·삭제·수정했는데 번들에 없거나 남아 있는 경우다.
-- `mstack-edit`, `mstack-removed`, `bundle-only`: 원본은 안 바꿨는데 번들만 다른 파일이다.
-
-번들의 기준 커밋은 [`scripts/upstream-base.json`](scripts/upstream-base.json)에만 적고 스크립트가 읽는다. 아래 "출처와 라이선스"와 `moonpa-mode`의 기준 커밋 문장이 이 파일과 다르면 `mise run upstream:test`가 실패한다. 기준을 올릴 때는 세 곳을 함께 고친다.
+Statechart의 테스트는 `plugins/mstack/skills/statechart/scripts`에서 `npm install --no-package-lock --ignore-scripts`를 한 뒤 `npm test`로 돌린다. Windows 경로는 `statechart-windows` 워크플로가 확인한다.
 
 ## 출처와 라이선스
 
-mstack의 기준 버전은 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack)이다. 번들은 이 버전의 원본에 mstack 줄을 더한 것이고, 그 밖의 차이는 [pstack 0.15.51 기록](docs/pstack-0.15.51.md)에 적는다. 플러그인은 원본 저작권 고지(`Copyright (c) 2026 Lauren Tan`)와 사용 허가 고지가 담긴 [pstack의 MIT 라이선스 전문](plugins/mstack/skills/mstack/upstream/pstack/LICENSE)을 포함한다.
+mstack의 규칙·플레이북·원칙·이름으로 요청하는 워크플로·에이전트 프롬프트·보조 스크립트와 `statechart` 스킬은 로렌 탄의 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack)(`8bfaf67`)에서 가져와 mstack이 직접 관리한다. 이후 원본 버전을 따라가지 않는다([ADR-0008](docs/adr/0008-maintain-workflows-natively.md)). 플러그인은 원본 저작권 고지(`Copyright (c) 2026 Lauren Tan`)와 사용 허가 고지가 담긴 MIT 라이선스 전문을 [`plugins/mstack/NOTICE.md`](plugins/mstack/NOTICE.md)에 포함한다. 번들을 두던 시절의 기록은 [pstack 0.15.51 기록](docs/pstack-0.15.51.md)과 [0.4.0 반영 내역](docs/pstack-0.4.0.md)에 남아 있다.
