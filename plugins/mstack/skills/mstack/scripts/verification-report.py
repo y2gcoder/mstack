@@ -5,11 +5,14 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
 import shutil
+import tempfile
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path, PureWindowsPath
+from zipfile import ZIP_DEFLATED, ZipFile
 
 RUN_STATUSES = {"PASS", "FAIL", "BLOCKED"}
 VERDICTS = RUN_STATUSES | {"PASS+NOTES"}
@@ -452,13 +455,26 @@ def render_html(report):
 """
 
 
-def build_report(manifest_path, output_dir):
+def write_zip(zip_path, output_dir, members):
+    with tempfile.TemporaryDirectory(dir=zip_path.parent) as temporary:
+        staged_zip = Path(temporary) / "report.zip"
+        with ZipFile(staged_zip, "w", compression=ZIP_DEFLATED) as archive:
+            for member in members:
+                archive.write(output_dir / member, arcname=member)
+        staged_zip.chmod(0o600)
+        # Expose the completed archive atomically and fail if the destination exists.
+        os.link(staged_zip, zip_path)
+
+
+def build_report(manifest_path, output_dir, zip_path=None):
     manifest_path = manifest_path.absolute()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     report = validate_manifest(manifest, manifest_path.parent.resolve())
     page = render_html(report).encode("utf-8")
     artifacts = [artifact for run in report["runs"] for artifact in run["artifacts"]]
 
+    if zip_path is not None:
+        zip_path.parent.stat()
     output_dir.mkdir(mode=0o700)
     try:
         if artifacts:
@@ -467,6 +483,9 @@ def build_report(manifest_path, output_dir):
             shutil.copyfile(artifact.source, output_dir / artifact.destination)
         index = output_dir / "index.html"
         index.write_bytes(page)
+        if zip_path is not None:
+            members = ["index.html", *(artifact.destination for artifact in artifacts)]
+            write_zip(zip_path, output_dir, members)
     except BaseException:
         shutil.rmtree(output_dir, ignore_errors=True)
         raise
@@ -477,9 +496,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, metavar="MANIFEST")
     parser.add_argument("output_dir", type=Path, metavar="OUTPUT_DIR")
+    parser.add_argument("--zip", type=Path, metavar="PATH", help="also export the report to a new local ZIP")
     args = parser.parse_args()
     try:
-        index = build_report(args.manifest, args.output_dir)
+        index = build_report(args.manifest, args.output_dir, args.zip)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(index)
