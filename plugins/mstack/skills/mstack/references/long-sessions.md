@@ -17,4 +17,4 @@ At each phase boundary, update the current plan or checkpoint with the goal, wor
 
 If the next phase is likely to reach the context limit, write the checkpoint first. In Claude Code, run `/compact` at the phase boundary if the session can issue it. Include the checkpoint path and the next action in the compaction instructions. With auto-compaction, reopen that checkpoint before continuing. See [Claude Code's context-window guide](https://code.claude.com/docs/en/context-window#when-your-context-fills-up).
 
-Use [Pause safely](../upstream/pstack/skills/poteto-mode/playbooks/pause-safely.md) when stopping work and [Session pickup](../upstream/pstack/skills/poteto-mode/playbooks/session-pickup.md) when taking over a prior session. A checkpoint during active work lets the current session continue.
+Use [Pause safely](../playbooks/pause-safely.md) when stopping work and [Session pickup](../playbooks/session-pickup.md) when taking over a prior session. A checkpoint during active work lets the current session continue.

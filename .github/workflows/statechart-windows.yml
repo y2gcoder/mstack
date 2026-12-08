@@ -9,11 +9,11 @@ on:
   push:
     branches: [main]
     paths:
-      - plugins/mstack/skills/mstack/upstream/pstack/skills/statechart/**
+      - plugins/mstack/skills/statechart/**
       - .github/workflows/statechart-windows.yml
   pull_request:
     paths:
-      - plugins/mstack/skills/mstack/upstream/pstack/skills/statechart/**
+      - plugins/mstack/skills/statechart/**
       - .github/workflows/statechart-windows.yml
 
 permissions:
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SKILL: plugins/mstack/skills/mstack/upstream/pstack/skills/statechart
+  SKILL: plugins/mstack/skills/statechart
   # 스킬이 npm으로 받는 의존성(fast-check 4.5.3)에도 7일 숙성 규칙을 건다.
   npm_config_min_release_age: '7'
 

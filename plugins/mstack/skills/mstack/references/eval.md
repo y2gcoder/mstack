@@ -1,6 +1,6 @@
 # Eval
 
-Adapted from Lauren Tan’s [pstack 0.15.51 Eval playbook](https://github.com/cursor/plugins/blob/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack/skills/poteto-mode/playbooks/eval.md), distributed under the bundled [MIT license](../upstream/pstack/LICENSE).
+Adapted from Lauren Tan’s [pstack 0.15.51 Eval playbook](https://github.com/cursor/plugins/blob/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack/skills/poteto-mode/playbooks/eval.md), distributed under the MIT license in the plugin's [NOTICE](../../../NOTICE.md).
 
 Scale the design to the change. A mechanical fix needs no Eval. Every Eval keeps the blinding rules, preregistration, a control arm, a baseline pilot, deterministic checks before judgment, the adherence and contamination audit, totals over every assigned run, and your own read of every output. A control that starts with "When" applies under its condition. Add it only when its result could change the decision to promote.
 

@@ -24,19 +24,19 @@ arena-runners sonnet medium
 
 ## Roles
 
-Use the upstream stage that selected the delegate to choose the profile key. Names grouped on one upstream line share a setting. A single pair is reused for every delegate that the stage already calls for.
+Use the workflow stage that selected the delegate to choose the profile key. Stages grouped on one row share a setting. A single pair is reused for every delegate that the stage already calls for.
 
-| pstack setting | mstack key | Native delegation |
+| Stage | mstack key | Native delegation |
 | --- | --- | --- |
-| feature, refactoring | `feature-refactoring` | [Feature](../upstream/pstack/skills/poteto-mode/playbooks/feature.md) step 4 and [Refactoring](../upstream/pstack/skills/poteto-mode/playbooks/refactoring.md) step 5 code edits |
-| bug-fix | `bug-fix` | [Bug fix](../upstream/pstack/skills/poteto-mode/playbooks/bug-fix.md) step 3 fix implementation |
-| perf-issue | `perf-issue` | [Perf issue](../upstream/pstack/skills/poteto-mode/playbooks/perf-issue.md) step 3 implementation |
-| hillclimb | `hillclimb` | [Hillclimb](../upstream/pstack/skills/poteto-mode/playbooks/hillclimb.md) step 5 implementation per hypothesis |
-| judgment and prose | `judgment-prose` | General [Subagents](../upstream/pstack/skills/poteto-mode/SKILL.md#subagents) default for delegated judgment or prose when no workflow names a more specific role, including the single subagent of [How](../upstream/pstack/skills/how/SKILL.md) |
-| arena runners | `arena-runners` | Artifact-producing panel for [Arena](../upstream/pstack/skills/arena/SKILL.md) phases A–B, including the Arena run inside [Architect](../upstream/pstack/skills/architect/SKILL.md) |
+| feature, refactoring | `feature-refactoring` | [Feature](../playbooks/feature.md) step 4 and [Refactoring](../playbooks/refactoring.md) step 5 code edits |
+| bug-fix | `bug-fix` | [Bug fix](../playbooks/bug-fix.md) step 3 fix implementation |
+| perf-issue | `perf-issue` | [Perf issue](../playbooks/perf-issue.md) step 3 implementation |
+| hillclimb | `hillclimb` | [Hillclimb](../playbooks/hillclimb.md) step 5 implementation per hypothesis |
+| judgment and prose | `judgment-prose` | General [Subagents](engineering-rules.md#subagents) default for delegated judgment or prose when no workflow names a more specific role, including the single subagent of [How](../../how/SKILL.md) |
+| arena runners | `arena-runners` | Artifact-producing panel for [Arena](../workflows/arena.md) phases A–B, including the Arena run inside [Architect](../workflows/architect.md) |
 | arena cross-judge pool | `arena-cross-judge-pool` | Ordered selection for one judge in Arena phase C, including the Arena run inside Architect |
-| swarm workers | `swarm-workers` | [Swarm](../upstream/pstack/skills/swarm/SKILL.md) phases A–B worker default, including verification lanes such as [Multi-phase plan](../upstream/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md). A race or comparison can explicitly assign a different model to an arm. |
-| interrogate reviewers | `interrogate-reviewers` | Panel for [Interrogate](../upstream/pstack/skills/interrogate/SKILL.md) Fan out. Verify each finding separately as the skill requires. |
+| swarm workers | `swarm-workers` | [Swarm](../workflows/swarm.md) phases A–B worker default, including verification lanes such as [Multi-phase plan](../playbooks/multi-phase-plan.md). A race or comparison can explicitly assign a different model to an arm. |
+| interrogate reviewers | `interrogate-reviewers` | Panel for [Interrogate](../../interrogate/SKILL.md) Fan out. Verify each finding separately as the skill requires. |
 
 ## Resolve at delegation
 
@@ -46,14 +46,14 @@ Use the upstream stage that selected the delegate to choose the profile key. Nam
 
 ## Worker kickoff
 
-1. Start each delegate's brief with `Read <absolute path to the installed worker.md> before anything else.` Name mstack's [worker.md](worker.md) for mstack delegates, including fallback agents, routed skill reviewers, and PR verifiers. It sends the delegate on to the bundled [poteto-mode worker.md](../upstream/pstack/skills/poteto-mode/worker.md), so the first line never names the bundled file. Give the child its role, scope, permitted actions, success criteria, and the installed paths it should read.
+1. Start each delegate's brief with `Read <absolute path to the installed worker.md> before anything else.` Name mstack's [worker.md](worker.md) for mstack delegates, including fallback agents, routed skill reviewers, and PR verifiers. Give the child its role, scope, permitted actions, success criteria, and the installed paths it should read.
 2. Start a fresh delegate for each task, fix round, and retry. Pass the original brief, later directions and the previous result when relevant. Resume an existing worker only when its checkout, uncommitted changes, or live process needs to be retained, or when the active panel calls for a revision in the same seat.
 3. Associate the delegate ID with its mstack role and requested pair at launch. Read the runtime's metadata for the actual model and effort when available. Record any fallback or inheritance. Report fields that the runtime did not expose as unverified.
 
 ## Panels and cross-judging
 
-- A configured panel fixes the candidate or reviewer count. Launch one delegate per row in the stored order, including duplicate pairs and inheritance entries. Associate each row with its own candidate or reviewer ID before launching. Keep per-delegate scopes, output isolation and upstream verification. If the native concurrency limit is reached, collect results and free slots before continuing launches in order. Completion order can differ from launch order.
-- For an unset panel, keep the upstream fan-out and use session inheritance for every slot. Arena and Interrogate each start from two slots. Architect uses the same default when it calls Arena, and a configured `arena-runners` panel applies to that run. Arena can add slots for additional directions when its panel is unset.
+- A configured panel fixes the candidate or reviewer count. Launch one delegate per row in the stored order, including duplicate pairs and inheritance entries. Associate each row with its own candidate or reviewer ID before launching. Keep per-delegate scopes, output isolation and the workflow's own verification. If the native concurrency limit is reached, collect results and free slots before continuing launches in order. Completion order can differ from launch order.
+- For an unset panel, keep the workflow's own fan-out and use session inheritance for every slot. Arena and Interrogate each start from two slots. Architect uses the same default when it calls Arena, and a configured `arena-runners` panel applies to that run. Arena can add slots for additional directions when its panel is unset.
 - When Architect calls Arena, require at least two structurally distinct sketches before synthesis. If its runners converge on one shape or only one sketch is available, ask an existing runner to revise its sketch toward a distinct shape through the runtime's follow-up or resume tool. If that is unavailable, the parent develops the second sketch and reports the loss of an independent perspective. Use the existing runner slots for this step. Interrogate reruns each proposed finding and does not use a cross-judge.
-- Count distinct models using the actual child model identifiers recorded by the runtime. Effort differences, duplicate aliases and inherited slots on the same model can produce independent attempts on one model. When metadata is unavailable, report the launches and say which model differences could not be verified. Apply the same check when another upstream workflow requires its verifier to run on a different model family from the author.
+- Count distinct models using the actual child model identifiers recorded by the runtime. Effort differences, duplicate aliases and inherited slots on the same model can produce independent attempts on one model. When metadata is unavailable, report the launches and say which model differences could not be verified. Apply the same check when another workflow requires its verifier to run on a different model family from the author.
 - After all Arena runners finish, scan the cross-judge pool in order for the first eligible candidate. Exclude inheritance aliases, the parent's resolved model and models in the same family. Use the adapter’s model families because each native runtime delegates within its own provider. Session inheritance cannot provide a cross-judge. If the parent model or eligibility cannot be established, or no eligible model runs, record that Phase C was skipped and keep the parent's scoring, synthesis and verification. If the runtime falls back to the parent's model or family during a judge run, discard its verdict and continue with the next eligible entry.
