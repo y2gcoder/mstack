@@ -40,6 +40,7 @@ Every workflow below runs through `moonpa-mode` when the user names it, such as 
 | Audit agent-facing prose, replace enforceable rules with code and checks, and prune the rest by blinded ablation | [no-prose](../workflows/no-prose.md) |
 | Compare how a change affects agent behavior in fresh sessions | [eval](../../eval/SKILL.md) |
 | Run independent PR verification | [verify-pr](../../verify-pr/SKILL.md) |
+| Share an existing verification report (검증 보고서 공유, 검증보고서 공유) | [share-verification-report](../../share-verification-report/SKILL.md) |
 
 Close calls:
 

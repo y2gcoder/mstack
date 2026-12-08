@@ -28,6 +28,7 @@ With no arguments, show the whole table. When asked about a listed command, give
 | [statechart](../statechart/SKILL.md) | Check a TLA+ state model or visualize and audit a Lean 4 proof. |
 | [eval](../eval/SKILL.md) | Compare how changes affect agent behavior in fresh sessions. |
 | [verify-pr](../verify-pr/SKILL.md) | Run independent PR verification or check whether evidence covers the current revision. |
+| [share-verification-report](../share-verification-report/SKILL.md) | Share an existing report with a link the intended viewer can open. |
 | [help](SKILL.md) | Find a command. |
 
 To connect a project's own tools and procedures, point the user to `setup-project` and the [project adapter](../mstack/references/project-adapter.md).
