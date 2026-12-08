@@ -9,7 +9,7 @@ from run import (
     CASE, SHARPEN, check_help, check_route, blind_answer, cell_totals, loaded_by_invocation, locate,
     preregistration, reflect_markers, sharpen_markers, trial_runs,
 )
-from runtimes import Run
+from runtimes import Run, codex_reads
 
 
 class RevisionLayouts(unittest.TestCase):
@@ -80,6 +80,27 @@ class RevisionLayouts(unittest.TestCase):
     def test_a_missing_marker_falls_back_to_the_first_path(self):
         empty = self.revision({"other.md": "x"})
         self.assertEqual(locate(empty, ("a.md", "b.md"), "marker"), "a.md")
+
+
+class CodexReads(unittest.TestCase):
+    def read(self, command, output, exit_code):
+        room = Path("/room")
+        item = {"command": command, "cwd": str(room), "aggregatedOutput": output, "exitCode": exit_code}
+        return codex_reads(item, room, None, {"project/skills/check-release/SKILL.md": "the archive checksum"})
+
+    def test_a_clean_read_counts(self):
+        found = self.read("cat skills/check-release/SKILL.md", "verify the archive checksum", 0)
+        self.assertEqual(found["project/skills/check-release/SKILL.md"]["exit_code"], 0)
+
+    def test_a_read_chained_with_a_failing_command_still_counts_and_keeps_its_exit_code(self):
+        found = self.read("cat skills/check-release/SKILL.md\nls -la .agents", "verify the archive checksum\nls: .agents", 1)
+        self.assertEqual(found["project/skills/check-release/SKILL.md"]["exit_code"], 1)
+
+    def test_a_failed_read_without_the_marker_does_not_count(self):
+        self.assertEqual(self.read("cat skills/check-release/SKILL.md", "cat: no such file", 1), {})
+
+    def test_a_command_that_does_not_name_the_file_does_not_count(self):
+        self.assertEqual(self.read("echo the archive checksum", "the archive checksum", 0), {})
 
 
 class HelpClaims(unittest.TestCase):
