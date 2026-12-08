@@ -208,6 +208,39 @@ class VerificationReport(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(archive_path.stat().st_mode) & 0o077, 0)
 
+    def test_downloads_only_verified_zip_evidence_with_a_zip_suffix(self):
+        trace = self.staging / "trace.ZIP"
+        with ZipFile(trace, "w") as archive:
+            archive.writestr("trace-entry", "synthetic trace")
+        zip_bytes = trace.read_bytes()
+        (self.staging / "other.dat").write_bytes(zip_bytes)
+        (self.staging / "fake.zip").write_bytes(b"plain data")
+        self.manifest["runs"][0]["artifacts"] = [
+            {"path": trace.name, "label": "Trace archive", "kind": "file"},
+            {"path": "other.dat", "label": "Generic archive", "kind": "file"},
+            {"path": "fake.zip", "label": "Generic data", "kind": "file"},
+        ]
+        archive_path = self.root / "report.zip"
+
+        result = self.render("--zip", str(archive_path))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        page = (self.destination / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="evidence/run-1-1.zip" download>Trace archive', page)
+        self.assertIn('href="evidence/run-1-2.bin" download>Generic archive', page)
+        self.assertIn('href="evidence/run-1-3.bin" download>Generic data', page)
+        self.assertNotIn("trace-entry", page)
+        evidence = {
+            "evidence/run-1-1.zip": zip_bytes,
+            "evidence/run-1-2.bin": zip_bytes,
+            "evidence/run-1-3.bin": b"plain data",
+        }
+        with ZipFile(archive_path) as archive:
+            self.assertCountEqual(archive.namelist(), ["index.html", *evidence])
+            for name, content in evidence.items():
+                self.assertEqual(archive.read(name), content)
+                self.assertEqual((self.destination / name).read_bytes(), content)
+
     def test_zip_failure_leaves_existing_paths_and_no_partial_outputs(self):
         existing = self.root / "existing.zip"
         existing.write_bytes(b"previous report")

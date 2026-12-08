@@ -12,7 +12,7 @@ import tempfile
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path, PureWindowsPath
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
 
 RUN_STATUSES = {"PASS", "FAIL", "BLOCKED"}
 VERDICTS = RUN_STATUSES | {"PASS+NOTES"}
@@ -282,9 +282,13 @@ def read_artifact(raw, root, run_number, artifact_number):
     if not source.is_file():
         raise ValueError(f"{location}.path must name a regular file")
 
-    extension = path.suffix.lower() if kind != "file" else ".bin"
-    media_type = MEDIA_TYPES.get(extension)
-    if kind != "file":
+    extension = path.suffix.lower()
+    media_type = None
+    if kind == "file":
+        if extension != ".zip" or not is_zipfile(source):
+            extension = ".bin"
+    else:
+        media_type = MEDIA_TYPES.get(extension)
         if not media_type or not media_type.startswith(f"{kind}/"):
             raise ValueError(f"{location}.path has an unsupported {kind} extension")
         with source.open("rb") as handle:
