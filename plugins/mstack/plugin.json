@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mstack",
   "description": "Moonpa Stack and its default moonpa-mode workflow for engineering projects",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "author": {
     "name": "Moonpa"
   }
