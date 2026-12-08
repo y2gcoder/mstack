@@ -1,8 +1,10 @@
 """Exercise the verification report through its installed CLI entry point."""
 
 import base64
+import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -87,22 +89,39 @@ class VerificationReport(unittest.TestCase):
             {"path": "trace.html", "label": "Raw trace", "kind": "file"}
         ]
         self.manifest["runs"][0]["commands"] = [
-            {"command": "app run", "output": "App failed\nCheck environment", "exit_code": 1}
+            {"command": "app run", "output": "App failed\nCheck environment", "exit_code": 1},
+            {"command": "app status", "output": "", "exit_code": 0},
         ]
 
         page = self.html()
-        self.assertIn("PASS+NOTES", page)
-        self.assertIn("Independent verifier", page)
-        self.assertIn("<dt>Base tip</dt>", page)
+        self.assertIn('<html lang="ko">', page)
+        self.assertIn("<title>검증 보고서 · example/repo</title>", page)
+        self.assertIn('<span class="status pass">통과 (참고 사항 있음)</span>', page)
+        self.assertIn("<dt>검증자</dt><dd>Independent verifier</dd>", page)
+        self.assertIn("<dt>기준 브랜치</dt>", page)
+        self.assertIn("<dt>비교 기준</dt>", page)
+        self.assertIn("<dt>검증 대상</dt>", page)
+        self.assertIn("<dt>기대 결과</dt><dd>The action fails</dd>", page)
+        self.assertIn("<dt>실제 결과</dt><dd>The action failed</dd>", page)
         self.assertIn("a" * 40, page)
         self.assertEqual(page.count("b" * 40), 3)
         self.assertEqual(page.count("c" * 40), 3)
         self.assertLess(page.index('href="#run-1"'), page.index('href="#run-2"'))
-        self.assertIn('src="evidence/run-1-1.png" alt="Before • 오류"', page)
-        self.assertIn('href="evidence/run-2-1.bin" download>Download Raw trace', page)
+        self.assertIn('href="evidence/run-1-1.png" target="_blank" rel="noopener"', page)
+        self.assertIn('src="evidence/run-1-1.png" alt="Before • 오류"><span>확대</span>', page)
+        self.assertIn('<dialog class="capture-dialog" id="capture-dialog"', page)
+        self.assertIn("<button autofocus>닫기</button>", page)
+        self.assertIn(">새 탭에서 원본 열기</a>", page)
+        self.assertIn('href="evidence/run-2-1.bin" download>Raw trace 다운로드', page)
         self.assertIn("<details><summary><code>app run</code>", page)
-        self.assertIn("Exit 1", page)
+        self.assertIn("종료 코드 1", page)
         self.assertIn("App failed\nCheck environment", page)
+        self.assertIn("<pre><code>출력 없음</code></pre>", page)
+        scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", page, flags=re.DOTALL | re.IGNORECASE)
+        self.assertEqual(len(scripts), 1)
+        self.assertIn("captureDialog.showModal();", scripts[0])
+        digest = base64.b64encode(hashlib.sha256(scripts[0].encode("utf-8")).digest()).decode("ascii")
+        self.assertEqual(re.findall(r"\bscript-src ([^;]+)", page), [f"'sha256-{digest}'"])
         self.assertNotIn(str(self.staging), page)
         self.assertNotIn("trace.html", page)
         self.assertNotIn("unrelated.txt", page)
@@ -128,7 +147,7 @@ class VerificationReport(unittest.TestCase):
 
         page = self.html()
         escaped = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;"
-        self.assertNotIn("<script>", page)
+        self.assertNotIn("<script>alert(1)</script>", page)
         self.assertGreaterEqual(page.count(escaped), 10)
         self.assertIn(f'alt="{escaped}"', page)
 
@@ -145,13 +164,18 @@ class VerificationReport(unittest.TestCase):
         self.assertEqual(page.count("<video controls"), 2)
         self.assertIn('src="evidence/run-2-1.mp4" type="video/mp4"', page)
         self.assertIn('src="evidence/run-2-2.webm" type="video/webm"', page)
-        self.assertIn('href="evidence/run-2-1.mp4" download>Download Head recording', page)
+        self.assertIn('href="evidence/run-2-1.mp4" download>Head recording 다운로드', page)
+        self.assertIn("이 브라우저에서는 동영상을 재생할 수 없습니다.", page)
+        self.assertNotIn("<dialog", page)
+        self.assertNotIn("<script", page)
+        self.assertNotIn("script-src", page)
 
     def test_blocked_report_keeps_target_without_runs(self):
         self.manifest.update(verdict="BLOCKED", summary="Chromium was unavailable", runs=[])
         page = self.html()
         self.assertIn("Chromium was unavailable", page)
-        self.assertIn("No runs were completed.", page)
+        self.assertIn('<span class="status blocked">진행 불가</span>', page)
+        self.assertIn("완료한 실행이 없습니다.", page)
         self.assertIn("c" * 40, page)
         self.assertFalse((self.destination / "evidence").exists())
 
