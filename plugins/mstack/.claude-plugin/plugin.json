@@ -1,10 +1,10 @@
 {
   "name": "mstack",
   "description": "Moonpa Stack and its default moonpa-mode workflow for engineering projects",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "agents": [
-    "./skills/mstack/upstream/pstack/agents/poteto-agent.md",
-    "./skills/mstack/upstream/pstack/agents/comment-sicko.md"
+    "./agents/poteto-agent.md",
+    "./agents/comment-sicko.md"
   ],
   "hooks": "./hooks/claude-code.json",
   "author": {

@@ -226,7 +226,9 @@ def task_allowed(room, sandboxed=False):
     return ",".join(("Read", "Glob", "Grep", "Skill", "Agent", *writes, *(("Bash",) if sandboxed else TASK_BASH)))
 
 
-UPSTREAM_SHARPEN = "mstack/upstream/pstack/skills/sharpen/SKILL.md"
+# A revision before the pstack bundle was removed keeps Sharpen under mstack/upstream/pstack/skills/.
+SHARPEN_MARKER = "I want a deeper version of this task"
+SHARPEN_PATHS = ("sharpen/SKILL.md", "mstack/upstream/pstack/skills/sharpen/SKILL.md")
 OWNED_EVAL = "mstack/references/eval.md"
 
 
@@ -293,6 +295,29 @@ def install_codex(source, env):
     for command in (["plugin", "marketplace", "add", str(source)], ["plugin", "add", "mstack@mstack"]):
         subprocess.run(["codex", *command], env=env, cwd=source, capture_output=True,
                        check=True, timeout=TIMEOUT)
+
+
+def codex_reads(item, room, skill_directory, markers):
+    """The marker files that one finished Codex shell command read.
+
+    A command counts when it names the file and its output holds the file's marker text. Candidates often chain
+    reads with other commands such as `git remote get-url origin` or `ls .agents`, so a later command that fails
+    gives the whole call a nonzero exit although the file was printed. The marker is the proof of the read, and
+    the exit code is kept in the record."""
+    command = item["command"]
+    output = item.get("aggregatedOutput") or ""
+    cwd = Path(item.get("cwd") or room)
+    from_bundle = bool(skill_directory) and (str(skill_directory) in command or cwd.is_relative_to(skill_directory))
+    found = {}
+    for path, marker in markers.items():
+        if path.startswith("project/"):
+            nominal = path.removeprefix("project/")
+            referenced = (str(room / nominal) in command or cwd == room) and nominal in command
+        else:
+            referenced = from_bundle and path.removeprefix("mstack/") in command
+        if referenced and marker in output:
+            found[path] = {"command": command, "excerpt": marker, "exit_code": item["exitCode"]}
+    return found
 
 
 def run_codex(room, env, skill, prompt, markers, schema=None, project=False, timeout=TIMEOUT,
@@ -397,20 +422,8 @@ def run_codex(room, env, skill, prompt, markers, schema=None, project=False, tim
                             "command": item["command"], "cwd": item.get("cwd") or str(room)}})
                     if item["type"] == "agentMessage" and item.get("phase") != "commentary":
                         run.output = item["text"]
-                    if item["type"] == "commandExecution" and item.get("exitCode") == 0:
-                        command = item["command"]
-                        output = item.get("aggregatedOutput") or ""
-                        from_bundle = bool(skill_directory) and (
-                            str(skill_directory) in command or Path(item["cwd"]).is_relative_to(skill_directory))
-                        for path, marker in markers.items():
-                            if path.startswith("project/"):
-                                nominal = path.removeprefix("project/")
-                                from_project = str(room / nominal) in command or Path(item["cwd"]) == room
-                                referenced = from_project and nominal in command
-                            else:
-                                referenced = from_bundle and path.removeprefix("mstack/") in command
-                            if referenced and marker in output:
-                                run.reads[path] = {"command": command, "excerpt": marker, "exit_code": 0}
+                    if item["type"] == "commandExecution" and item.get("exitCode") is not None:
+                        run.reads.update(codex_reads(item, room, skill_directory, markers))
                 if method == "turn/completed":
                     if params["turn"]["status"] != "completed":
                         raise RuntimeError("turn did not complete (check credentials or runtime availability)")

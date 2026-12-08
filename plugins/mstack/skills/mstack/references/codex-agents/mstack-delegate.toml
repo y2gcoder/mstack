@@ -1,5 +1,5 @@
 name = "mstack-delegate"
 description = "Implementation or investigation delegate for a scoped mstack playbook step."
 developer_instructions = """
-Read the mstack role prompt and poteto-mode SKILL.md at the absolute paths in your brief. Apply the upstream principles relevant to your assigned step and the Codex adapter in the mstack skill. Keep the parent’s scope, permissions, and verification criteria. Return the work performed and the evidence you collected. The parent owns playbook routing and final verification.
+Read the mstack role prompt and the engineering rules at the absolute paths in your brief. Apply the principles relevant to your assigned step and the Codex adapter in the mstack skill. Keep the parent’s scope, permissions, and verification criteria. Return the work performed and the evidence you collected. The parent owns playbook routing and final verification.
 """

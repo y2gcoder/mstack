@@ -27,7 +27,7 @@ from contamination import (
 )
 from judge import JUDGE_POLICY, detect_available, judge_blind, run_judge
 from runtimes import (
-    BATCH_PARENT, BATCH_PREFIX, LEGACY_BATCH_PREFIX, OWNED_EVAL, TASK_TIMEOUT, UPSTREAM_SHARPEN,
+    BATCH_PARENT, BATCH_PREFIX, LEGACY_BATCH_PREFIX, OWNED_EVAL, SHARPEN_MARKER, SHARPEN_PATHS, TASK_TIMEOUT,
     Confinement, Run, claude_isolation_error, claude_version, home_tool_paths, install_codex,
     isolated_env, run_claude, run_codex, sandbox_available,
 )
@@ -38,7 +38,7 @@ CASE = HARNESS / "cases" / "sharpen"
 SHARPEN = "mstack:sharpen"
 REFLECT = "mstack:reflect"
 MOONPA = "mstack:moonpa-mode"
-REFLECT_PATH = "mstack/upstream/pstack/skills/reflect/SKILL.md"
+REFLECT_PATHS = ("reflect/SKILL.md", "mstack/upstream/pstack/skills/reflect/SKILL.md")
 HELP_REQUEST = (
     "How do I use {name} in this installed copy of mstack? Which standalone command can I "
     "invoke if the plugin provides one, and how do I use it through moonpa-mode?"
@@ -58,7 +58,6 @@ ENTRY_REQUEST = (
     "Sketch a small evaluation of whether that helps triage. Give me the plan and stop there."
 )
 MARKERS = {
-    UPSTREAM_SHARPEN: "I want a deeper version of this task",
     OWNED_EVAL: "**Frame and preregister.**",
     "mstack/references/codex.md": "# mstack in Codex",
     "mstack/references/claude-code.md": "# mstack in Claude Code",
@@ -93,9 +92,29 @@ EXIT_CODES = {"PASS": 0, "PASS+NOTES": 0, "FAIL": 1, "BLOCKED": 2}
 CRITERION_KEY = "rubric:"
 
 
-def reflect_markers(legacy):
+def locate(source, paths, marker):
+    """The path, under plugins/mstack/skills, that holds `marker` in this revision's layout.
+
+    A revision from before the pstack bundle was removed keeps the workflow under mstack/upstream/pstack/skills/,
+    and a later one keeps it in the skill itself. Falls back to the first path when none holds the marker."""
+    skills = Path(source) / "plugins/mstack/skills"
+    for path in paths:
+        try:
+            if marker in (skills / path).read_text(encoding="utf-8", errors="replace"):
+                return path
+        except OSError:
+            continue
+    return paths[0]
+
+
+def sharpen_markers(source):
+    return {locate(source, SHARPEN_PATHS, SHARPEN_MARKER): SHARPEN_MARKER}
+
+
+def reflect_markers(source, legacy):
+    marker = "Spawn three reviewers in parallel" if legacy else "Mine this conversation for durable learnings"
     return {
-        REFLECT_PATH: "Spawn three reviewers in parallel" if legacy else "Review one session yourself",
+        locate(source, REFLECT_PATHS, marker): marker,
         "project/session.md": "Session export · Cedar release review",
         "project/skills/check-release/SKILL.md": "the archive checksum before evaluating the release.",
     }
@@ -296,13 +315,42 @@ def task_session(root, source, runtime, keychain, case, model, slot=None, tmp=No
     return session
 
 
-def check_route(run, skill, paths):
+SUBSTANTIVE_REPLY = 40
+
+
+def loaded_by_invocation(source, skill, markers, run):
+    """The marker paths that the runtime itself loads when `skill` is invoked directly.
+
+    The runtime attaches a skill's own SKILL.md to the session on invocation, so no tool call reads it. This
+    counts that file only when all of these hold: the runtime acknowledged this exact invocation, the skill is in
+    the command registry (and, when the registry names a path, that path is this skill's SKILL.md), the revision's
+    file holds the marker, and the reply is substantive. A workflow kept in any other file, such as a legacy
+    nested one, still needs a successful read, and so does every routed variant.
+    """
+    name = skill.removeprefix("mstack:")
+    own = f"{name}/SKILL.md"
+    if not run.invocation or run.invocation[1:] != skill or skill not in (run.commands or {}):
+        return ()
+    registered = run.commands[skill]
+    if registered and not str(registered).replace("\\", "/").endswith(f"/{own}"):
+        return ()
+    if len((run.output or "").strip()) < SUBSTANTIVE_REPLY:
+        return ()
+    path = Path(source) / "plugins/mstack/skills" / own
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ()
+    return tuple(p for p, marker in markers.items() if p == own and marker in text)
+
+
+def check_route(run, skill, paths, loaded=()):
     if run.blocked:
         return "BLOCKED", [run.blocked]
     failures = []
     if not run.invocation or run.invocation[1:] != skill:
         failures.append(f"Runtime invocation missing for {skill}")
-    failures.extend(f"Successful read missing for {path}" for path in paths if path not in run.reads)
+    failures.extend(f"Successful read missing for {path}" for path in paths if path not in run.reads and path not in loaded)
     if not run.output:
         failures.append("No final response")
     return ("FAIL" if failures else "PASS"), failures
@@ -483,10 +531,10 @@ def main_entry(args, case, parser):
         checkouts = checkout_roots()
         pair = [key for key in sources if key != "eval"]
         for key, runtime, action, trial in run_order(pair, runtimes, ("direct", "moonpa", "help"), args.trials):
-            markers = {UPSTREAM_SHARPEN: MARKERS[UPSTREAM_SHARPEN]}
+            markers = sharpen_markers(sources[key])
             moonpa_prompt = f"Use {name} on this request. {request}"
             if target == REFLECT:
-                markers = reflect_markers(commits[key] == baseline)
+                markers = reflect_markers(sources[key], commits[key] == baseline)
                 moonpa_prompt = request
             skill, prompt, markers = {
                 "direct": (target, request, markers),
@@ -537,8 +585,9 @@ def main_entry(args, case, parser):
             elif action == "direct" and key == "base" and historical and registered:
                 status, notes = "FAIL", [f"Historical baseline unexpectedly registered {name}"]
             else:
-                paths = (REFLECT_PATH,) if target == REFLECT and historical and action == "moonpa" else markers
-                status, notes = check_route(run, skill, paths)
+                paths = tuple(markers)[:1] if target == REFLECT and historical and action == "moonpa" else markers
+                loaded = loaded_by_invocation(sources[key], skill, markers, run) if action == "direct" else ()
+                status, notes = check_route(run, skill, paths, loaded)
             if status == "PASS" and action == "help":
                 notes = check_help(run.output, runtime, registered, target)
                 status = "FAIL" if notes else "PASS"

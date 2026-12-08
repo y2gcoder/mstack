@@ -44,7 +44,7 @@ Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack
 2. 기존 프로젝트 절차를 연결할 필요가 있으면 `init`을 실행하세요. 저장소 지침, 스킬, CI, 확인 가능한 최근 PR을 근거로 초안을 만들고 근거로 알 수 없는 항목을 묻습니다. 승인 단계를 완화하는 항목은 하나씩 명시적으로 승인합니다. 저장 위치와 전체 변경 미리보기를 승인하면 파일을 쓰고 unstaged 상태로 둡니다.
 3. `check`로 항목 이름, 참조 대상의 존재 여부, 양쪽 런타임의 사용자 경로 사본이 같은지 확인하세요. `init`도 저장 후 이 검사를 실행합니다. [setup-project 명령 정의](../plugins/mstack/skills/setup-project/SKILL.md)
 
-사용자와 저장소 지침이 우선하고, 그다음은 프로젝트 어댑터, 마지막은 번들 pstack입니다. 어댑터는 저장소 루트의 `.agents/mstack/project.md`를 먼저 사용합니다. 이 파일이 없으면 런타임 설정 디렉터리의 `mstack/projects/<owner>/<repo>/project.md`를 사용합니다.
+사용자와 저장소 지침이 우선하고, 그다음은 프로젝트 어댑터, 마지막은 mstack이 함께 배포하는 플레이북과 규칙입니다. 어댑터는 저장소 루트의 `.agents/mstack/project.md`를 먼저 사용합니다. 이 파일이 없으면 런타임 설정 디렉터리의 `mstack/projects/<owner>/<repo>/project.md`를 사용합니다.
 
 - Codex는 `CODEX_HOME`을 사용하며 기본값은 `~/.codex`입니다. Claude Code는 `CLAUDE_CONFIG_DIR`을 사용하며 기본값은 `~/.claude`입니다.
 - `<owner>/<repo>`는 `origin` 주소에서 얻습니다. `origin`이 없는 저장소에서는 저장소 파일을 사용하세요.
@@ -62,7 +62,7 @@ Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack
 
 > 이 저장소의 실행 진입점 하나와 관련 검증 방법을 찾아 파일 경로와 함께 설명해 주세요. 읽기 전용으로 조사하고, 적용한 어댑터 또는 기본값과 읽은 플레이북을 알려 주세요.
 
-응답에서 저장소 지침, 어댑터 선택, Investigation 플레이북이 적용됐는지 확인하세요. 일반적인 코드 조사 요청에서도 자동 선택되는지 확인하려면 같은 요청을 스킬 이름 없이 보내세요. [moonpa-mode 진입 규칙](../plugins/mstack/skills/moonpa-mode/SKILL.md), [Investigation 플레이북](../plugins/mstack/skills/mstack/upstream/pstack/skills/poteto-mode/playbooks/investigation.md)
+응답에서 저장소 지침, 어댑터 선택, Investigation 플레이북이 적용됐는지 확인하세요. 일반적인 코드 조사 요청에서도 자동 선택되는지 확인하려면 같은 요청을 스킬 이름 없이 보내세요. [moonpa-mode 진입 규칙](../plugins/mstack/skills/moonpa-mode/SKILL.md), [Investigation 플레이북](../plugins/mstack/skills/mstack/playbooks/investigation.md)
 
 ### Claude Code에서 직접 호출만 사용하기
 

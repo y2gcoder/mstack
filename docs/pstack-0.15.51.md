@@ -1,5 +1,7 @@
 # pstack 0.15.51 반영 기록
 
+> 번들을 두던 시절의 역사 기록이다. 번들(`upstream/pstack/`)과 `mise run upstream:diff`는 [ADR-0008](adr/0008-maintain-workflows-natively.md)로 없앴다. 아래 경로와 명령은 번들이 있던 리비전(`8b936ef`까지)에서만 동작한다.
+
 [mstack #45](https://github.com/y2gcoder/mstack/issues/45)에서 [pstack 0.15.36](https://github.com/cursor/plugins/tree/bb68f2365eceafa0cb2d253112f675acf5f144cc/pstack)(`bb68f23`)과 [pstack 0.15.51](https://github.com/cursor/plugins/tree/8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b/pstack)(`8bfaf67`) 사이의 원본 변경을 파일 단위로 검토했다. 원본은 이 범위에서 파일 206개를 바꿨다.
 
 처음에는 [ADR-0002](adr/0002-track-pstack-selectively.md)에 따라 일부만 흡수하고 39개를 보류했다. 이후 [ADR-0003](adr/0003-follow-pstack-upstream-by-default.md)에 따라 원본의 방향을 기본으로 따르기로 했다. 지금 번들은 0.15.51 원본에 mstack 줄을 더한 것이고, 기준은 0.15.51과 `8bfaf67`이다. 아래 "남은 차이"가 그 밖의 전부다.

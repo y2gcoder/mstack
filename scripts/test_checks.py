@@ -26,6 +26,7 @@ class Copy(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         shutil.copytree(ROOT / "plugins/mstack/skills", self.tmp / "plugins/mstack/skills")
         shutil.copytree(ROOT / "plugins/mstack/hooks", self.tmp / "plugins/mstack/hooks")
+        shutil.copy(ROOT / "plugins/mstack/NOTICE.md", self.tmp / "plugins/mstack/NOTICE.md")
         self.refs = self.tmp / "plugins/mstack/skills/mstack/references"
 
     def edit(self, path, old, new):
@@ -49,12 +50,12 @@ class Links(Copy):
         self.assertEqual(code, 1, out)
         self.assertIn("#worker-kickoff", out)
 
-    def test_the_bundle_pointer_at_a_mstack_anchor_is_checked(self):
+    def test_a_workflow_pointer_at_a_mstack_anchor_is_checked(self):
         self.edit(self.refs / "project-adapter.md", "## Slots", "## Fields")
         code, out = run(cl, "--repo", str(self.tmp))
         self.assertEqual(code, 1, out)
         self.assertIn("project-adapter.md#slots", out)
-        self.assertIn("upstream/pstack", out)
+        self.assertIn("playbooks/", out)
 
     def test_a_moved_file_fails(self):
         (self.refs / "long-sessions.md").rename(self.refs / "sessions.md")
