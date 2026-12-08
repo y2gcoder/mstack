@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from zipfile import ZipFile
 
 RENDERER = (
     Path(__file__).resolve().parents[1]
@@ -53,11 +54,11 @@ class VerificationReport(unittest.TestCase):
             ],
         }
 
-    def render(self):
+    def render(self, *args):
         manifest_path = self.staging / "manifest.json"
         manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")
         return subprocess.run(
-            [sys.executable, str(RENDERER), str(manifest_path), str(self.destination)],
+            [sys.executable, str(RENDERER), str(manifest_path), str(self.destination), *args],
             check=False,
             capture_output=True,
             text=True,
@@ -178,6 +179,51 @@ class VerificationReport(unittest.TestCase):
         self.assertIn("완료한 실행이 없습니다.", page)
         self.assertIn("c" * 40, page)
         self.assertFalse((self.destination / "evidence").exists())
+        self.assertEqual(set(self.root.iterdir()), {self.staging, self.destination})
+
+    def test_exports_only_the_rendered_index_and_selected_evidence(self):
+        (self.staging / "capture.png").write_bytes(PNG)
+        (self.staging / "trace.txt").write_bytes(b"selected trace")
+        (self.staging / "unrelated.txt").write_bytes(b"unlisted")
+        self.manifest["runs"][0]["artifacts"] = [
+            {"path": "capture.png", "label": "Screenshot", "kind": "image"},
+            {"path": "trace.txt", "label": "Trace", "kind": "file"},
+        ]
+        archive_path = self.root / "report.zip"
+
+        result = self.render("--zip", str(archive_path))
+
+        index = self.destination / "index.html"
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), str(index))
+        with ZipFile(archive_path) as archive:
+            self.assertCountEqual(
+                archive.namelist(), ["index.html", "evidence/run-1-1.png", "evidence/run-1-2.bin"]
+            )
+            self.assertEqual(archive.read("index.html"), index.read_bytes())
+            self.assertIn(b'src="evidence/run-1-1.png"', archive.read("index.html"))
+            self.assertIn(b'href="evidence/run-1-2.bin"', archive.read("index.html"))
+            self.assertEqual(archive.read("evidence/run-1-1.png"), PNG)
+            self.assertEqual(archive.read("evidence/run-1-2.bin"), b"selected trace")
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(archive_path.stat().st_mode) & 0o077, 0)
+
+    def test_zip_failure_leaves_existing_paths_and_no_partial_outputs(self):
+        existing = self.root / "existing.zip"
+        existing.write_bytes(b"previous report")
+        missing = self.root / "missing.zip"
+        symlink = self.root / "symlink.zip"
+        symlink.symlink_to(missing)
+        contents = set(self.root.iterdir())
+
+        for archive_path in (existing, symlink, self.destination, self.destination / "report.zip"):
+            with self.subTest(path=archive_path):
+                result = self.render("--zip", str(archive_path))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(set(self.root.iterdir()), contents)
+                self.assertEqual(existing.read_bytes(), b"previous report")
+                self.assertTrue(symlink.is_symlink())
+                self.assertFalse(missing.exists())
 
     def test_local_report_can_omit_target_and_use_sha256(self):
         self.manifest.pop("target")
