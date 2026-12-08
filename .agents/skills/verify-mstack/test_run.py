@@ -6,8 +6,8 @@ from pathlib import Path
 import tempfile
 
 from run import (
-    CASE, SHARPEN, check_help, check_route, blind_answer, cell_totals, locate, preregistration, reflect_markers,
-    sharpen_markers, trial_runs,
+    CASE, SHARPEN, check_help, check_route, blind_answer, cell_totals, loaded_by_invocation, locate,
+    preregistration, reflect_markers, sharpen_markers, trial_runs,
 )
 from runtimes import Run
 
@@ -38,6 +38,44 @@ class RevisionLayouts(unittest.TestCase):
         native = self.revision({"reflect/SKILL.md": "Mine this conversation for durable learnings"})
         self.assertEqual(list(reflect_markers(legacy, True))[0], "mstack/upstream/pstack/skills/reflect/SKILL.md")
         self.assertEqual(list(reflect_markers(native, False))[0], "reflect/SKILL.md")
+
+    def test_a_direct_invocation_loads_its_own_skill_file_only(self):
+        native = self.revision({"sharpen/SKILL.md": "I want a deeper version of this task"})
+        legacy = self.revision({"sharpen/SKILL.md": "Follow the entry point."})
+        markers = sharpen_markers(native)
+        run = Run(invocation=f"/{SHARPEN}", output="done", commands={SHARPEN: None})
+        self.assertEqual(loaded_by_invocation(native, SHARPEN, markers, run), ())
+        run.output = "Here is the sharpened prompt, with the method, the raw material and the outside check."
+        self.assertEqual(check_route(run, SHARPEN, tuple(markers))[0], "FAIL")
+        self.assertEqual(loaded_by_invocation(native, SHARPEN, markers, run), ("sharpen/SKILL.md",))
+        self.assertEqual(check_route(run, SHARPEN, tuple(markers), ("sharpen/SKILL.md",))[0], "PASS")
+        self.assertEqual(loaded_by_invocation(legacy, SHARPEN, markers, run), ())
+
+    def test_the_attachment_must_be_this_exact_registered_skill(self):
+        native = self.revision({"sharpen/SKILL.md": "I want a deeper version of this task"})
+        markers = sharpen_markers(native)
+        reply = "Here is the sharpened prompt, with the method, the raw material and the outside check."
+        other = Run(invocation="/mstack:reflect", output=reply, commands={SHARPEN: None, "mstack:reflect": None})
+        self.assertEqual(loaded_by_invocation(native, SHARPEN, markers, other), ())
+        unregistered = Run(invocation=f"$ {SHARPEN}".replace(" ", ""), output=reply, commands={})
+        self.assertEqual(loaded_by_invocation(native, SHARPEN, markers, unregistered), ())
+        wrong_path = Run(invocation=f"$ {SHARPEN}".replace(" ", ""), output=reply,
+                         commands={SHARPEN: "/x/skills/reflect/SKILL.md"})
+        self.assertEqual(loaded_by_invocation(native, SHARPEN, markers, wrong_path), ())
+        right_path = Run(invocation=f"$ {SHARPEN}".replace(" ", ""), output=reply,
+                         commands={SHARPEN: "/x/skills/sharpen/SKILL.md"})
+        self.assertEqual(loaded_by_invocation(native, SHARPEN, markers, right_path), ("sharpen/SKILL.md",))
+
+    def test_a_legacy_nested_file_and_routed_variants_still_need_a_read(self):
+        legacy = self.revision({
+            "sharpen/SKILL.md": "Follow the entry point instructions.",
+            "mstack/upstream/pstack/skills/sharpen/SKILL.md": "I want a deeper version of this task",
+        })
+        reply = "Here is the sharpened prompt, with the method, the raw material and the outside check."
+        run = Run(invocation=f"/{SHARPEN}", output=reply, commands={SHARPEN: None})
+        markers = sharpen_markers(legacy)
+        self.assertEqual(loaded_by_invocation(legacy, SHARPEN, markers, run), ())
+        self.assertEqual(check_route(run, SHARPEN, tuple(markers), ())[0], "FAIL")
 
     def test_a_missing_marker_falls_back_to_the_first_path(self):
         empty = self.revision({"other.md": "x"})

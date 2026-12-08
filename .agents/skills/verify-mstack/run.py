@@ -315,13 +315,42 @@ def task_session(root, source, runtime, keychain, case, model, slot=None, tmp=No
     return session
 
 
-def check_route(run, skill, paths):
+SUBSTANTIVE_REPLY = 40
+
+
+def loaded_by_invocation(source, skill, markers, run):
+    """The marker paths that the runtime itself loads when `skill` is invoked directly.
+
+    The runtime attaches a skill's own SKILL.md to the session on invocation, so no tool call reads it. This
+    counts that file only when all of these hold: the runtime acknowledged this exact invocation, the skill is in
+    the command registry (and, when the registry names a path, that path is this skill's SKILL.md), the revision's
+    file holds the marker, and the reply is substantive. A workflow kept in any other file, such as a legacy
+    nested one, still needs a successful read, and so does every routed variant.
+    """
+    name = skill.removeprefix("mstack:")
+    own = f"{name}/SKILL.md"
+    if not run.invocation or run.invocation[1:] != skill or skill not in (run.commands or {}):
+        return ()
+    registered = run.commands[skill]
+    if registered and not str(registered).replace("\\", "/").endswith(f"/{own}"):
+        return ()
+    if len((run.output or "").strip()) < SUBSTANTIVE_REPLY:
+        return ()
+    path = Path(source) / "plugins/mstack/skills" / own
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ()
+    return tuple(p for p, marker in markers.items() if p == own and marker in text)
+
+
+def check_route(run, skill, paths, loaded=()):
     if run.blocked:
         return "BLOCKED", [run.blocked]
     failures = []
     if not run.invocation or run.invocation[1:] != skill:
         failures.append(f"Runtime invocation missing for {skill}")
-    failures.extend(f"Successful read missing for {path}" for path in paths if path not in run.reads)
+    failures.extend(f"Successful read missing for {path}" for path in paths if path not in run.reads and path not in loaded)
     if not run.output:
         failures.append("No final response")
     return ("FAIL" if failures else "PASS"), failures
@@ -557,7 +586,8 @@ def main_entry(args, case, parser):
                 status, notes = "FAIL", [f"Historical baseline unexpectedly registered {name}"]
             else:
                 paths = tuple(markers)[:1] if target == REFLECT and historical and action == "moonpa" else markers
-                status, notes = check_route(run, skill, paths)
+                loaded = loaded_by_invocation(sources[key], skill, markers, run) if action == "direct" else ()
+                status, notes = check_route(run, skill, paths, loaded)
             if status == "PASS" and action == "help":
                 notes = check_help(run.output, runtime, registered, target)
                 status = "FAIL" if notes else "PASS"
