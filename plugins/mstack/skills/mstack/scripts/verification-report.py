@@ -2,6 +2,8 @@
 """Render a staged verification manifest as a portable, static HTML report."""
 
 import argparse
+import base64
+import hashlib
 import json
 import re
 import shutil
@@ -11,7 +13,13 @@ from pathlib import Path, PureWindowsPath
 
 RUN_STATUSES = {"PASS", "FAIL", "BLOCKED"}
 VERDICTS = RUN_STATUSES | {"PASS+NOTES"}
-TARGET_FIELDS = {"base": "Base tip", "baseline": "Baseline", "head": "Head"}
+STATUS_LABELS = {
+    "PASS": "통과",
+    "PASS+NOTES": "통과 (참고 사항 있음)",
+    "FAIL": "실패",
+    "BLOCKED": "진행 불가",
+}
+TARGET_FIELDS = {"base": "기준 브랜치", "baseline": "비교 기준", "head": "검증 대상"}
 MEDIA_TYPES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -82,7 +90,7 @@ h4 { font-size: 1rem; }
   margin-block-start: .75rem;
 }
 .meta { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
-.meta div { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: .5rem; }
+.meta div { display: grid; grid-template-columns: min(6rem, 40%) minmax(0, 1fr); gap: .5rem; }
 .meta dd { margin: 0; }
 dt { color: var(--muted); font-size: .875rem; font-weight: 700; }
 dd { margin: .125rem 0 0; }
@@ -111,6 +119,34 @@ a { color: var(--link); text-underline-offset: .16em; }
 figure { border: 1px solid var(--line); border-radius: .25rem; padding: .75rem; }
 img, video { display: block; max-inline-size: 100%; block-size: auto; margin-block-start: .5rem; }
 video { inline-size: 100%; background: var(--paper); }
+.capture-link { display: block; cursor: zoom-in; }
+.capture-link span { display: inline-flex; align-items: center; min-block-size: var(--target-size); }
+.capture-dialog {
+  box-sizing: border-box;
+  inline-size: min(94vi, 96rem);
+  max-block-size: 92dvb;
+  padding: clamp(.75rem, 2vw, 1.5rem);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.capture-dialog:modal { overscroll-behavior: contain; }
+.capture-dialog::backdrop {
+  background: rgb(23 37 49 / .8);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.capture-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-block-start: .5rem;
+}
+.capture-controls button { min-block-size: var(--target-size); font: inherit; }
+.capture-dialog img { margin-inline: auto; }
 details { margin-block-start: .5rem; border-block-start: 1px solid var(--line); }
 details summary { cursor: pointer; padding-block: .5rem; }
 details summary code { margin-inline: .375rem; }
@@ -126,6 +162,47 @@ pre {
   details summary { padding-block: .875rem; }
 }
 """
+
+
+CAPTURE_DIALOG = """
+<dialog class="capture-dialog" id="capture-dialog" aria-labelledby="capture-title" closedby="any">
+  <h1 id="capture-title"></h1>
+  <div class="capture-controls">
+    <form method="dialog"><button autofocus>닫기</button></form>
+    <a id="capture-original" target="_blank" rel="noopener">새 탭에서 원본 열기</a>
+  </div>
+  <img id="capture-image" alt="">
+</dialog>
+"""
+
+CAPTURE_SCRIPT = """
+const captureDialog = document.querySelector("#capture-dialog");
+const captureTitle = document.querySelector("#capture-title");
+const captureImage = document.querySelector("#capture-image");
+const captureOriginal = document.querySelector("#capture-original");
+
+if (typeof captureDialog.showModal === "function") {
+  for (const link of document.querySelectorAll(".capture-link")) {
+    link.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 ||
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+
+      const thumbnail = link.querySelector("img");
+      captureTitle.textContent = thumbnail.alt;
+      captureImage.alt = thumbnail.alt;
+      captureImage.src = link.href;
+      captureOriginal.href = link.href;
+      captureDialog.showModal();
+      captureDialog.scrollTop = 0;
+      event.preventDefault();
+    });
+  }
+}
+"""
+
+CAPTURE_SCRIPT_HASH = base64.b64encode(hashlib.sha256(CAPTURE_SCRIPT.encode("utf-8")).digest()).decode("ascii")
 
 
 @dataclass(frozen=True)
@@ -257,32 +334,35 @@ def validate_manifest(manifest, root):
 
 def status_markup(status):
     style = "pass" if status == "PASS+NOTES" else status.lower()
-    return f'<span class="status {style}">{escape(status)}</span>'
+    return f'<span class="status {style}">{STATUS_LABELS[status]}</span>'
 
 
 def artifact_markup(artifact, caption_id):
     label = escape(artifact.label)
     url = artifact.destination
     if artifact.media_type is None:
-        return f'<figure><a href="{url}" download>Download {label}</a></figure>'
+        return f'<figure><a href="{url}" download>{label} 다운로드</a></figure>'
     if artifact.media_type.startswith("image/"):
-        media = f'<img src="{url}" alt="{label}">'
+        media = (
+            f'<a class="capture-link" href="{url}" target="_blank" rel="noopener">'
+            f'<img src="{url}" alt="{label}"><span>확대</span></a>'
+        )
     else:
         media = (
             f'<video controls preload="metadata" aria-labelledby="{caption_id}">'
             f'<source src="{url}" type="{artifact.media_type}">'
-            'Video playback is unavailable in this browser.</video>'
-            f'<a href="{url}" download>Download {label}</a>'
+            '이 브라우저에서는 동영상을 재생할 수 없습니다.</video>'
+            f'<a href="{url}" download>{label} 다운로드</a>'
         )
     return f'<figure><figcaption id="{caption_id}">{label}</figcaption>{media}</figure>'
 
 
 def command_markup(command):
     exit_code = command["exit_code"]
-    output = escape(command["output"]) or "No output."
+    output = escape(command["output"]) or "출력 없음"
     return (
         f'<details><summary><code>{escape(command["command"])}</code>'
-        f' <span class="exit">Exit {exit_code}</span></summary>'
+        f' <span class="exit">종료 코드 {exit_code}</span></summary>'
         f'<pre><code>{output}</code></pre></details>'
     )
 
@@ -293,21 +373,21 @@ def run_markup(run, number):
         for index, artifact in enumerate(run["artifacts"], 1)
     )
     evidence = (
-        f'<section><h4>Evidence</h4><div class="evidence">{artifacts}</div></section>'
+        f'<section><h4>증거 자료</h4><div class="evidence">{artifacts}</div></section>'
         if artifacts else ""
     )
     commands = "\n".join(map(command_markup, run.get("commands", [])))
-    logs = f"<section><h4>Commands</h4>{commands}</section>" if commands else ""
+    logs = f"<section><h4>실행 명령</h4>{commands}</section>" if commands else ""
     return f"""
 <article id="run-{number}" class="run" aria-labelledby="scenario-{number}">
   <div class="heading">
     <h3 id="scenario-{number}">{escape(run["scenario"])}</h3>
     {status_markup(run["status"])}
   </div>
-  <p class="revision">Revision <code>{escape(run["revision"])}</code></p>
+  <p class="revision">실행 커밋 <code>{escape(run["revision"])}</code></p>
   <dl class="observations">
-    <div><dt>Expected</dt><dd>{escape(run["expected"])}</dd></div>
-    <div><dt>Actual</dt><dd>{escape(run["actual"])}</dd></div>
+    <div><dt>기대 결과</dt><dd>{escape(run["expected"])}</dd></div>
+    <div><dt>실제 결과</dt><dd>{escape(run["actual"])}</dd></div>
   </dl>
   {evidence}
   {logs}
@@ -328,38 +408,45 @@ def render_html(report):
         for index, run in enumerate(runs, 1)
     )
     navigation = (
-        f'<nav aria-labelledby="overview"><h2 id="overview">Runs at a glance</h2><ol>{overview}</ol></nav>'
+        f'<nav aria-labelledby="overview"><h2 id="overview">실행 요약</h2><ol>{overview}</ol></nav>'
         if overview else ""
     )
     content = "\n".join(run_markup(run, index) for index, run in enumerate(runs, 1))
+    has_images = any(
+        artifact.media_type and artifact.media_type.startswith("image/")
+        for run in runs for artifact in run["artifacts"]
+    )
+    capture = f"{CAPTURE_DIALOG}<script>{CAPTURE_SCRIPT}</script>" if has_images else ""
+    script_policy = f" script-src 'sha256-{CAPTURE_SCRIPT_HASH}';" if has_images else ""
     return f"""<!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; img-src 'self' file:; media-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-  <title>Verification report · {repository}</title>
+        content="default-src 'none'; img-src 'self' file:; media-src 'self' file:; style-src 'unsafe-inline';{script_policy} base-uri 'none'; form-action 'none'">
+  <title>검증 보고서 · {repository}</title>
   <style>{STYLES}</style>
 </head>
 <body>
   <header>
     <div class="heading">
-      <h1>Verification report</h1>
+      <h1>검증 보고서</h1>
       {status_markup(report["verdict"])}
     </div>
     <p class="repository">{repository}</p>
     <p class="summary">{escape(report["summary"])}</p>
     <dl class="meta">
-      <div><dt>Verifier</dt><dd>{escape(report["verifier"])}</dd></div>
+      <div><dt>검증자</dt><dd>{escape(report["verifier"])}</dd></div>
       {target_markup}
     </dl>
   </header>
   {navigation}
   <main aria-labelledby="runs">
-    <h2 id="runs">Run details</h2>
-    {content or "<p>No runs were completed.</p>"}
+    <h2 id="runs">실행 상세</h2>
+    {content or "<p>완료한 실행이 없습니다.</p>"}
   </main>
+  {capture}
 </body>
 </html>
 """
