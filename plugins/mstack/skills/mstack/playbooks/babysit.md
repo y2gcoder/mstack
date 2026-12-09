@@ -2,7 +2,7 @@
 
 **You own the merge frontier. Declare a mode, clear one PR at a time, stop where the human's call begins.**
 
-Apply its [external action stages](../references/external-actions.md), as placed by the [project adapter](../references/project-adapter.md#slots)'s Approval stages slot, to every push, thread reply, and other PR write below. The adapter's Review bot and Shipping and merge slots add to the Bugbot triage and the merge-ready report.
+Apply its [external action stages](../references/external-actions.md), as placed by the operator's and repository's instructions and the [project adapter](../references/project-adapter.md#slots)'s Approval stages slot, to every push, thread reply, and other PR write below. The adapter's Review bot and Shipping and merge slots add to the Bugbot triage and the merge-ready report.
 
 - Declare the mode in your first line, before any poll. Modes: `drive` loops to merge-ready, `threads-only` touches only review threads, `check` is one status pass and a report.
 - Use `gh` by default, or `origin pr` when Origin's CLI resolves the repository. Never require Graphite (`gt`). On GitHub, status comes from the mode's watcher, [`watch-pr`](../scripts/tools/watch-pr/watch-pr). In `check` mode pass `--status-only`. The watcher covers GitHub only. On Origin, use `origin pr view <pr> --checks` and `origin pr checks <pr> --watch`.

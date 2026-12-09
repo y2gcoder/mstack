@@ -12,7 +12,8 @@ A case is one folder under `cases/`. Its files:
                             (request.txt and rubric.md reach the judge unmasked, so a case whose files show
                             a name, commit id, tag, path or model name is refused when it loads)
 
-A `task` case runs the request through moonpa-mode at both revisions and compares the outcomes. An
+A `task` case runs the request through moonpa-mode, or through the mstack skill its `skill` names, at both
+revisions and compares the outcomes. An
 `entry` case is the older shape that replays one named skill's entry points (sharpen, reflect).
 """
 
@@ -119,6 +120,8 @@ def load_case(name, root=None):
     if kind == "entry" and not (meta.get("skill") and criteria):
         raise CaseError(f"case {name!r}: an entry case needs `skill` in case.json and a rubric.md")
     if kind == "task":
+        if meta.get("skill") is not None and not str(meta["skill"]).startswith("mstack:"):
+            raise CaseError(f"case {name!r}: a task case's `skill` must name an mstack skill, such as mstack:setup-project")
         if not (path / "check.py").is_file() and not criteria:
             raise CaseError(f"case {name!r}: a task case needs check.py, rubric.md, or both")
         if role == "negative" and not (path / "check.py").is_file():
