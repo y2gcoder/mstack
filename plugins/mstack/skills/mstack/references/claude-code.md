@@ -41,4 +41,6 @@ For Arena eligibility, get the parent's resolved model from current-session meta
 
 Use the explicit `/mstack:setup-mstack` skill for model configuration.
 
-When the session context already holds a `<project-adapter>` block from the plugin's session-start hook, use it as the adapter and read the file only for a part it marks as truncated.
+## Session-start context
+
+When the hook supplies a project adapter selection for the same checkout, use its operational and approval blocks with their reported source paths. Read only blocks marked as truncated. Resolve the adapter again when changing checkouts, after editing adapter files, or when a workflow needs the full list of candidates.

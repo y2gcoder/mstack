@@ -1,29 +1,32 @@
 ---
 name: setup-project
-description: Show, create, or check this repository's mstack project adapter, drafting each slot from the repository's own evidence, and propose the runtime permission rules that enforce what the operator keeps for themself.
+description: Show, create, migrate, or check this repository's mstack project adapter, drafting each slot from the repository's own evidence, and propose the runtime permission rules that enforce what the operator keeps for themself.
 disable-model-invocation: true
-argument-hint: "[show | init [source material] | check | rules]"
+argument-hint: "[show | init [source material] | migrate | check | rules]"
 allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 
 # setup-project
 
-Run this workflow on explicit invocation. Read the [project adapter](../mstack/references/project-adapter.md), the [external action stages](../mstack/references/external-actions.md), and the current runtime adapter, [Codex](../mstack/references/codex.md) or [Claude Code](../mstack/references/claude-code.md), relative to this skill's directory. They define the slots, the lookup, and the limits on loosening. Apply them as written. Resolve runtime config directories as in [model profiles](../mstack/references/model-profiles.md). When the variable is unset or empty, use `.claude` or `.codex` under the home directory, and never build a path from an empty variable. With no argument, run `show` and list the four commands with the current runtime's invocation.
+Run this workflow on explicit invocation. Read the [project adapter](../mstack/references/project-adapter.md), the [external action stages](../mstack/references/external-actions.md), and the current runtime adapter, [Codex](../mstack/references/codex.md) or [Claude Code](../mstack/references/claude-code.md), relative to this skill's directory. They define the slots, the lookup, and the limits on loosening. Apply them as written. Resolve runtime config directories as in [model profiles](../mstack/references/model-profiles.md). When the variable is unset or empty, use `.claude` or `.codex` under the home directory, and never build a path from an empty variable. With no argument, run `show` and list the commands using the current runtime's invocation syntax.
 
 ## show
 
-Resolve the adapter as the project adapter's Lookup says. Report:
+Resolve the adapter as the project adapter's Lookup says. Report the repository and project identity from `origin`, with credentials redacted, or explain why a user path cannot be derived. For the old user path, report the owner/repository key and that it can identify repositories on different hosts.
 
-- `<owner>/<repo>` and the `origin` URL it came from, or that there is no `origin` and so no user path.
-- Both candidate paths, which of them exist, and which one is in effect. When both exist, say that the repository file wins and the user-path file is ignored.
-- Every slot as filled or default, with the file it comes from.
-- Every `##` heading that names no slot, and every loosening written outside Approval stages. mstack ignores both.
+Show each candidate path, whether it exists, and the source in effect. Label the current runtime's projections as in effect only when the shared adapter supplies the base. If lookup reports a peer-only adapter, report its path and the effective defaults. Use only the existence of that peer file. Suggest running `setup-project show` in its runtime to inspect it. On a lookup error, report the resolver's diagnostic and any affected file it identifies. End the inspection there. Load slot contents only after successful lookup.
+
+For each slot, show its supplying file or the default. Report unknown `##` headings and loosening outside the effective Approval stages slot. Omit those entries from the effective slots.
 
 Change nothing.
 
 ## init
 
-Read [Draft a project adapter](../mstack/references/setup-project/init.md). Run `show`, gather evidence, and draft the adapter. Confirm the destination and get explicit approval for each proposed change to Approval stages. Show the complete files, their paths, and diffs against existing files. Write only after the operator approves the preview. Preview again after any change. Leave the files unstaged and uncommitted, then run `check`.
+Read [Draft a project adapter](../mstack/references/setup-project/init.md). Run `show`, gather evidence, and draft the adapter. Get per-grant approvals for proposed Approval stages items and confirmation for the complete file preview. When a new user-path adapter is appropriate, default to the shared location. Offer [migration](#migrate) when the current legacy user adapter is active. Leave the files unstaged and uncommitted, then run `check`.
+
+## migrate
+
+Read [Migrate a legacy user adapter](../mstack/references/setup-project/init.md#migrate-a-legacy-user-adapter). Run `show` and preview the migration of this runtime's active legacy user adapter, including its sidecars and proposed archival path. Confirm each approval grant and the archival in the preview before writing.
 
 ## check
 

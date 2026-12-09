@@ -12,7 +12,7 @@ Follow the [mstack entry point instructions](../mstack/references/run-workflow.m
 
 Before generating, follow [verification skill placement](../mstack/references/verification-skills.md#placement) for a formal verification skill. Use that directory as the generated skill's directory for `SKILL.md` and any model, proof, or helper files that ship with it. When running an existing skill, use [verification skill lookup](../mstack/references/verification-skills.md#lookup).
 
-When the generated project skill refers to statechart, use `$mstack:statechart` in Codex or `/mstack:statechart` in Claude Code. Keep the launcher path inside the mstack skill.
+In a shared project skill, refer to the `statechart` workflow by name. Tell the runner to open the installed mstack statechart skill and follow its instructions using the current runtime adapter. Keep launcher paths inside mstack. For a runtime-specific project skill that names an explicit invocation, use `$mstack:statechart` in Codex or `/mstack:statechart` in Claude Code.
 
 Run the original and broken samples in a fresh scratch directory and clean up only that directory. Read back the generated skill and check that its documented outcomes match the actual proof and counterexample.
 

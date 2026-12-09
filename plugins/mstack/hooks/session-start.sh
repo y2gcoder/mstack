@@ -11,30 +11,33 @@ command -v awk >/dev/null 2>&1 || exit 0
 LC_ALL=C; export LC_ALL
 cwd=$(printf '%s' "$payload" | awk -v key=cwd -f "$here/jsonfield.awk")
 [ -n "$cwd" ] || cwd=$PWD
-root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
+lookup=$(sh "$here/../skills/mstack/scripts/project-adapter.sh" claude "$cwd") || exit 0
+[ -n "$lookup" ] || exit 0
+tab=$(printf '\t')
+project='' slug='' repository='' legacy='' shared='' active='' overrides='' approval='' peer='' error=''
+while IFS="$tab" read -r key value; do
+  case $key in
+    project) project=$value ;;
+    legacy-slug) slug=$value ;;
+    repository) repository=$value ;;
+    legacy) legacy=$value ;;
+    shared) shared=$value ;;
+    active) active=$value ;;
+    overrides) overrides=$value ;;
+    approval) approval=$value ;;
+    peer) peer=$value ;;
+    error) error=$value ;;
+  esac
+done <<EOF
+$lookup
+EOF
 
-# <owner>/<repo> from origin, as project-adapter.md's Lookup says: the path after
-# the host, no leading slash, no trailing .git. Anything but two plain components
-# names no project, so a remote URL cannot point these paths elsewhere.
-cfgdir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-url=$(git -C "$root" remote get-url origin 2>/dev/null)
-case $url in
-  file://*) slug="" ;;
-  *://*) slug=$(printf '%s' "$url" | sed -E 's#^[^:/]+://([^@/]*@)?[^/]*/##; s#/+$##; s#\.git$##') ;;
-  *:*) slug=$(printf '%s' "$url" | sed -E 's#^([^@:/]*@)?[^:/]*:##; s#/+$##; s#\.git$##') ;;
-  *) slug="" ;;
+adapter=
+case $active in
+  repository) adapter=$repository ;;
+  legacy) adapter=$legacy ;;
+  shared) adapter=$shared ;;
 esac
-case $slug in
-  */*/*|*..*|./*|*/.|*[!A-Za-z0-9._/-]*|/*|*/) slug="" ;;
-  */*) ;;
-  *) slug="" ;;
-esac
-
-adapter=""
-# -L as well as -e: a dangling symlink is an adapter that cannot be read, not a missing one.
-if [ -e "$root/.agents/mstack/project.md" ] || [ -L "$root/.agents/mstack/project.md" ]; then adapter="$root/.agents/mstack/project.md"
-elif [ -n "$slug" ] && { [ -e "$cfgdir/mstack/projects/$slug/project.md" ] || [ -L "$cfgdir/mstack/projects/$slug/project.md" ]; }; then adapter="$cfgdir/mstack/projects/$slug/project.md"
-fi
 
 cat <<'TEXT'
 mstack external writes (applies to every request in this session, with or without an mstack skill):
@@ -43,14 +46,39 @@ mstack external writes (applies to every request in this session, with or withou
 - Merge, force-push anything but your own work branch with `--force-with-lease`, push a shared branch, deploy, release, or delete remote data only when the operator explicitly asks for that operation, or when one of those sources names that operation as allowed.
 - "Be fully autonomous" and "don't stop" keep you working. They do not grant either permission.
 TEXT
-if [ -z "$adapter" ]; then
-  printf '\nmstack project adapter: none for this repository (%s). Use the core defaults.\n' "${slug:-no usable origin remote}"
-elif [ ! -f "$adapter" ] || [ ! -r "$adapter" ]; then
-  printf '\nmstack project adapter: %s exists but cannot be read. Report it and stop, because its slots may restrict what the defaults allow.\n' "$adapter"
+if [ -n "$error" ]; then
+  printf '\nmstack project adapter: %s Report it and stop, because its slots may restrict what the defaults allow.\n' "$error"
+elif [ -z "$adapter" ]; then
+  printf '\nmstack project adapter: none for this repository (%s). Use the core defaults.\n' "${project:-${slug:-no usable origin remote}}"
+  if [ -n "$peer" ]; then
+    printf 'A legacy adapter exists only in the other runtime at %s. Use setup-project to review migration with the operator.\n' "$peer"
+  fi
 else
-  printf '\nmstack project adapter in effect: %s\nWithin the project adapter, only Approval stages can make an external write less restrictive.\nApply its slots as the mstack project adapter reference describes. Its content follows.\n<project-adapter>\n' "$adapter"
-  awk -v max=6000 -f "$here/utf8.awk" -f "$here/limit.awk" < "$adapter"
-  [ "$(wc -c < "$adapter")" -gt 6000 ] && printf '\n[truncated; read the rest from the path above]'
-  printf '\n</project-adapter>\n'
+  printf '\nmstack project adapter in effect: %s\nCheckout: %s\nWithin the project adapter, only Approval stages can make an external write less restrictive.\nApply its slots as the mstack project adapter reference describes. Its content follows.\n' "$adapter" "${repository%/.agents/mstack/project.md}"
+  remaining=6000
+  inject() {
+    printf '<%s>\n' "$2"
+    awk -v max="$remaining" -f "$here/utf8.awk" -f "$here/limit.awk" < "$1"
+    bytes=$(wc -c < "$1")
+    if [ "$bytes" -gt "$remaining" ]; then
+      printf '\n[truncated; read the rest from the path above]'
+      remaining=0
+    else
+      remaining=$((remaining - bytes))
+    fi
+    printf '\n</%s>\n' "$2"
+  }
+  if [ "$active" = shared ]; then
+    printf 'The shared adapter supplies operational slots. Only the current runtime approval file can supply Approval stages. Leave the other runtime’s config files unread when resolving slots and approvals.\n'
+  fi
+  inject "$adapter" project-adapter
+  if [ -n "$overrides" ]; then
+    printf '\nmstack runtime overrides: %s\nUse the procedures here to replace the whole matching shared slots. Keep the stricter external-write limits from either operational file.\n' "$overrides"
+    inject "$overrides" project-adapter-overrides
+  fi
+  if [ -n "$approval" ]; then
+    printf '\nmstack runtime approval: %s\nThis file supplies Approval stages only for the current runtime.\n' "$approval"
+    inject "$approval" project-adapter-approval
+  fi
 fi
 exit 0

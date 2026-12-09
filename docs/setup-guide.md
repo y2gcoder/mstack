@@ -42,13 +42,13 @@ Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack
 
 1. `show`로 적용 중인 어댑터와 항목별 출처를 확인하세요. 어댑터가 없으면 사용자와 저장소의 지침, mstack 기본값, 번들 플레이북으로 시작할 수 있습니다.
 2. 기존 프로젝트 절차를 연결할 필요가 있으면 `init`을 실행하세요. 저장소 지침, 스킬, CI, 확인 가능한 최근 PR을 근거로 초안을 만들고 근거로 알 수 없는 항목을 묻습니다. 승인 단계를 완화하는 항목은 하나씩 명시적으로 승인합니다. 저장 위치와 전체 변경 미리보기를 승인하면 파일을 쓰고 unstaged 상태로 둡니다.
-3. `check`로 항목 이름, 참조 대상의 존재 여부, 양쪽 런타임의 사용자 경로 사본이 같은지 확인하세요. `init`도 저장 후 이 검사를 실행합니다. [setup-project 명령 정의](../plugins/mstack/skills/setup-project/SKILL.md)
+3. `check`로 항목 이름, 참조 대상의 존재 여부, 공통 설정과 런타임별 파일이 올바르게 적용되는지 확인하세요. `init`도 저장 후 이 검사를 실행합니다. [setup-project 명령 정의](../plugins/mstack/skills/setup-project/SKILL.md)
 
-사용자와 저장소 지침이 우선하고, 그다음은 프로젝트 어댑터, 마지막은 mstack이 함께 배포하는 플레이북과 규칙입니다. 어댑터는 저장소 루트의 `.agents/mstack/project.md`를 먼저 사용합니다. 이 파일이 없으면 런타임 설정 디렉터리의 `mstack/projects/<owner>/<repo>/project.md`를 사용합니다.
+사용자와 저장소 지침을 먼저 따릅니다. 프로젝트 어댑터는 저장소 루트의 `.agents/mstack/project.md`, 현재 런타임의 기존 사용자 파일, 공통 사용자 파일 순으로 찾습니다. 적용할 파일을 읽을 수 없으면 경로를 알리고 멈춥니다.
 
-- Codex는 `CODEX_HOME`을 사용하며 기본값은 `~/.codex`입니다. Claude Code는 `CLAUDE_CONFIG_DIR`을 사용하며 기본값은 `~/.claude`입니다.
-- `<owner>/<repo>`는 `origin` 주소에서 얻습니다. `origin`이 없는 저장소에서는 저장소 파일을 사용하세요.
-- 공유할 수 없는 절차는 사용자 경로에 두세요. 양쪽 런타임에서 쓰려면 각 설정 디렉터리에 같은 파일을 두세요. Claude Code에서 기본 사용자 경로를 쓸 때는 `Read(~/.claude/mstack/**)` 권한으로 읽기를 허용할 수 있습니다. 적용할 파일이 있지만 읽을 수 없으면 mstack은 그 사실을 알리고 작업을 멈춥니다. [프로젝트 어댑터 조회 규칙](../plugins/mstack/skills/mstack/references/project-adapter.md#lookup)
+- 저장소에 커밋할 수 없는 프로젝트 절차는 `~/.agents/mstack/projects/<host>/<owner>/<repo>/project.md`에 한 번만 설정하세요. 두 런타임은 `origin`을 기준으로 같은 파일과 그 옆의 검증 스킬을 읽습니다.
+- 런타임 전용 절차나 승인 정책이 필요하면 해당 런타임 설정 디렉터리 아래 `mstack/projects/<host>/<owner>/<repo>/overrides.md`나 `approval.md`를 사용하세요. Codex 설정 디렉터리는 `CODEX_HOME`, Claude Code는 `CLAUDE_CONFIG_DIR`이며 기본값은 각각 `~/.codex`와 `~/.claude`입니다.
+- 기존 `mstack/projects/<owner>/<repo>/project.md`가 있는 경우 `setup-project migrate`로 공통 경로와 검증 스킬 이전을 검토하세요. 현재 런타임의 기존 파일은 승인한 이전이 끝날 때까지 계속 적용됩니다. [프로젝트 어댑터 조회 규칙](../plugins/mstack/skills/mstack/references/project-adapter.md#lookup)
 
 ### 필요한 항목만 연결
 
