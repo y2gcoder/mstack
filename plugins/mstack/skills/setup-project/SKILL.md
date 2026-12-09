@@ -16,7 +16,7 @@ Resolve the adapter as the project adapter's Lookup says. Report the repository 
 
 Show each candidate path, whether it exists, and the source in effect. Label the current runtime's projections as in effect only when the shared adapter supplies the base. If lookup reports a peer-only adapter, report its path and the effective defaults. Use only the existence of that peer file. Suggest running `setup-project show` in its runtime to inspect it. On a lookup error, report the resolver's diagnostic and any affected file it identifies. End the inspection there. Load slot contents only after successful lookup.
 
-For each slot, show its supplying file or the default. Report unknown `##` headings and loosening outside the effective Approval stages slot. Omit those entries from the effective slots.
+For each slot, show its supplying file or the default. Report unknown `##` headings, loosening outside the effective Approval stages slot, and statements outside it about who performs an external action. Omit those entries from the effective slots.
 
 Change nothing.
 

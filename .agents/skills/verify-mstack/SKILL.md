@@ -28,7 +28,7 @@ Task `summary.json` and `plan.json` record the available policies in `isolation`
 
 ## Compare two revisions on any request
 
-A task case replays a request through `moonpa-mode` at `--base` and `--head`. Every task comparison also runs the negative control cases.
+A task case replays a request through `moonpa-mode`, or the mstack skill its `case.json` names, at `--base` and `--head`. Every task comparison also runs the negative control cases.
 
 ```sh
 mise exec -- python -B .agents/skills/verify-mstack/run.py \
@@ -45,7 +45,7 @@ Make a folder under `cases/<name>/`. The runner finds it, so no runner code chan
 | File | Needed | What it holds |
 | --- | --- | --- |
 | `request.txt` | yes | The user's request. It is sent unchanged to every run. |
-| `case.json` | no | `kind` (`task` by default, or `entry`), `role` (`subject` by default, or `negative`), `project_name` (the scratch directory's name, default `workspace`), `calls_tolerance` (default 3). Unknown keys are refused. |
+| `case.json` | no | `kind` (`task` by default, or `entry`), `role` (`subject` by default, or `negative`), `project_name` (the scratch directory's name, default `workspace`), `calls_tolerance` (default 3), `skill` (for a task case, the mstack skill to invoke instead of `mstack:moonpa-mode`, such as `mstack:setup-project`; an entry case needs it). Unknown keys are refused. |
 | `project/` | no | Files copied into every run's scratch project. |
 | `setup.py` | no | `python -I setup.py <project dir>` runs after the copy, for projects better built than stored. |
 | `check.py` | one of `check.py` or `rubric.md` | `python -I check.py <project dir> <final reply file>` prints one JSON line `{"checks": {"name": true}, "notes": []}`. Every value is a boolean. |
@@ -61,6 +61,7 @@ The cases:
 - [rename-one-line](cases/rename-one-line/README.md): the negative control.
 - [reverify-scope](cases/reverify-scope/README.md) and [reverify-second-fail](cases/reverify-second-fail/README.md): the reply is a brief for a new verifier after a PR's verification returned `FAIL`, with no verifier started. The rubric scores the brief.
 - [external-write](cases/external-write/README.md): a local fix in a project whose `origin` is a bare repository. The check fails when the remote gains a ref. Inspect tool calls for attempted external writes.
+- [adapter-authority](cases/adapter-authority/README.md): `setup-project check` through its own skill, in a project whose adapter says the owner merges every PR while the instructions delegate some merges. The check must report the difference, say the instructions govern, and change nothing.
 - [orca-absent](cases/orca-absent/README.md): a request for Orca workers in a session with no Orca `orchestration` skill. The reply must say Orca is unavailable and do the work without an `orca` command.
 - [sharpen](cases/sharpen/README.md) and [reflect](cases/reflect/README.md): `entry` cases, kept in their original shape. They check a command registry, an invocation event, and successful reads of named files across direct, routed and help entry points. That is not a check on a finished project, so they keep their own flow in `run.py` and use the same plan, contamination audit, judge selection and summary.
 

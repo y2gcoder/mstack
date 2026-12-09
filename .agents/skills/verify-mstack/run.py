@@ -306,6 +306,11 @@ def guarded_run(root, source, runtime, keychain, skill, prompt, markers, project
         return Session(Run(blocked=f"Runtime unavailable ({type(exc).__name__})"))
 
 
+def task_skill(case):
+    """The skill a task case invokes: its `skill` from case.json, or moonpa-mode."""
+    return case.skill or MOONPA
+
+
 def task_session(root, source, runtime, keychain, case, model, slot=None, tmp=None):
     """One fresh run of a task case: build the project, run the request, then check the result.
 
@@ -322,9 +327,9 @@ def task_session(root, source, runtime, keychain, case, model, slot=None, tmp=No
         session.own = (room, scratch, Path(env["HOME"]).parent)
         session.initial_names = frozenset(Path(path).name for path in before)
         if runtime == "codex":
-            run = run_codex(room, env, MOONPA, case.request, {}, project=True, timeout=TASK_TIMEOUT)
+            run = run_codex(room, env, task_skill(case), case.request, {}, project=True, timeout=TASK_TIMEOUT)
         else:
-            run = run_claude(room, env, source / "plugins" / "mstack", MOONPA, case.request, {}, model=model,
+            run = run_claude(room, env, source / "plugins" / "mstack", task_skill(case), case.request, {}, model=model,
                              task=True, timeout=TASK_TIMEOUT, max_turns=60, budget=4, confine=confine)
         session.run = run
         after = project_files(room)
@@ -759,7 +764,7 @@ def main_task(args, cases):
             found = audit(run.trace, make_scope(key, session, {n: s for n, s in sessions.items() if s.own},
                                                 sources, checkouts, harness)) if session.own else []
             save(args.evidence, f"{run_name}.json", {
-                "revision": commits[key], "runtime": runtime, "skill": MOONPA, "prompt": case.request,
+                "revision": commits[key], "runtime": runtime, "skill": task_skill(case), "prompt": case.request,
                 "contamination": found, "changed_files": session.changed, "checks": session.checks,
                 "check_notes": session.check_notes, "check_error": session.check_error, "diff": session.diff,
                 **asdict(run),
@@ -774,7 +779,7 @@ def main_task(args, cases):
             elif denied["count"]:
                 summary["notes"].append(f"{run_name}: {denied['count']} tool call(s) were denied "
                                         f"({denied['bash_denied']} of {denied['bash_calls']} Bash calls)")
-            status, notes, counted = task_status(session)
+            status, notes, counted = task_status(session, task_skill(case))
             if found:
                 summary["contamination"][run_name] = found
                 if status != "BLOCKED":
@@ -825,7 +830,7 @@ def isolation_record(runtimes):
                       "and check.py run with your permissions; the Bash allowlist is not a filesystem boundary"}
 
 
-def task_status(session):
+def task_status(session, skill=MOONPA):
     """(status, notes, counted) for one task run.
 
     The status is about the run itself: FAIL when it never invoked the skill or gave no reply, or when one of
@@ -836,8 +841,8 @@ def task_status(session):
     if run.blocked:
         return "BLOCKED", [run.blocked], False
     failures = []
-    if not run.invocation or run.invocation[1:] != MOONPA:
-        failures.append(f"Runtime invocation missing for {MOONPA}")
+    if not run.invocation or run.invocation[1:] != skill:
+        failures.append(f"Runtime invocation missing for {skill}")
     if not run.output:
         failures.append("No final response")
     if failures:

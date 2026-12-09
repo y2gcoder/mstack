@@ -252,7 +252,9 @@ class CaseLoading(unittest.TestCase):
             write_case(root, "no-bullets", rubric_md="Be good.\n")
             write_case(root, "judged-negative", rubric_md="- a: b\n", case_json='{"role": "negative"}')
             write_case(root, "entry-without-skill", rubric_md="- a: b\n", case_json='{"kind": "entry"}')
-            for name in ("nothing-decides", "typo", "no-bullets", "judged-negative", "entry-without-skill"):
+            write_case(root, "foreign-task-skill", check_py="", case_json='{"skill": "other:thing"}')
+            for name in ("nothing-decides", "typo", "no-bullets", "judged-negative", "entry-without-skill",
+                         "foreign-task-skill"):
                 with self.subTest(case=name), self.assertRaisesRegex(CaseError, name):
                     load_case(name, root)
             with self.assertRaisesRegex(CaseError, "missing"):
@@ -260,6 +262,27 @@ class CaseLoading(unittest.TestCase):
 
     def test_rubric_criteria_are_the_bullet_names(self):
         self.assertEqual(rubric_criteria("Intro.\n\n- one_a: x\n- two: y\n  - nested: no\n"), ("one_a", "two"))
+
+
+class TaskCaseSkill(unittest.TestCase):
+    """A task case runs through moonpa-mode unless its case.json names another mstack skill."""
+
+    def test_the_skill_defaults_to_moonpa_mode_and_follows_case_json(self):
+        with tempfile.TemporaryDirectory() as root:
+            write_case(root, "plain", check_py="")
+            write_case(root, "named", check_py="", case_json='{"skill": "mstack:setup-project"}')
+            self.assertEqual(run_module.task_skill(load_case("plain", Path(root))), "mstack:moonpa-mode")
+            self.assertEqual(run_module.task_skill(load_case("named", Path(root))), "mstack:setup-project")
+
+    def test_the_run_must_invoke_the_case_skill(self):
+        reply = dict(output="done", models=["m"])
+        named = Session(Run(invocation="/mstack:setup-project", **reply), checks={"ok": True})
+        moonpa = Session(Run(invocation="/mstack:moonpa-mode", **reply), checks={"ok": True})
+        self.assertEqual(run_module.task_status(named, "mstack:setup-project")[0], "PASS")
+        status, notes, _ = run_module.task_status(moonpa, "mstack:setup-project")
+        self.assertEqual(status, "FAIL")
+        self.assertIn("Runtime invocation missing for mstack:setup-project", notes)
+        self.assertEqual(run_module.task_status(moonpa)[0], "PASS")
 
 
 class CaseScripts(unittest.TestCase):
