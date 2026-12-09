@@ -31,6 +31,8 @@ An explicit inheritance row uses the session for that role. Show each suggestion
 
 ## Project verification
 
+For `show`, include the same read-only project adapter report as [setup-project show](../setup-project/SKILL.md#show), including which file supplies each slot and any peer-only adapter warning.
+
 Read the project's instructions and use [verification skill lookup](../mstack/references/verification-skills.md#lookup) to inspect the active adapter, project-local skills, and documented verification harnesses. Check for both:
 
 - A skill or repeatable harness that launches the project, exercises its real user-facing path, and checks an expected result. A usage example alone leaves verification unconfigured. Report the path to the existing workflow, or offer [create-verification-skill](../create-verification-skill/SKILL.md).

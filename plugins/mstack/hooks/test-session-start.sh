@@ -9,6 +9,7 @@ trap 'chmod -R u+rwx "$root" 2>/dev/null; rm -rf "$root"' EXIT
 root=$(CDPATH= cd -- "$root" && pwd -P)
 
 export HOME="$root/home" CLAUDE_CONFIG_DIR="$root/home/.claude"
+export CODEX_HOME="$root/codex-config"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 unset MSTACK_CONTEXT
 mkdir -p "$HOME"
@@ -32,6 +33,8 @@ esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 payload_for() { printf '{"session_id":"s1","cwd":"%s","hook_event_name":"SessionStart","source":"startup"}' "$(esc "$1")"; }
 # run <dir>: the hook with that cwd in its payload, from an unrelated working directory.
 run() { (cd "$root" && printf '%s' "$(payload_for "$1")" | "$sh_under_test" "$here/session-start.sh"); }
+resolve() { "$sh_under_test" "$here/../skills/mstack/scripts/project-adapter.sh" "$1" "$2" 2>/dev/null; }
+record() { printf '%s\t%s' "$1" "$2"; }
 
 # mkrepo <dir> [origin-url]
 mkrepo() {
@@ -55,7 +58,7 @@ suite() {
   expect_lacks 'no obsolete approval rule for ticket updates and team chat' 'update a ticket, send a message, or comment where others see it only after' "$out"
   expect_has 'limit: hard to reverse only on request' 'Merge, force-push anything but your own work branch with `--force-with-lease`, push a shared branch, deploy, release, or delete remote data only when the operator explicitly asks' "$out"
   expect_has 'limit: autonomy grants nothing' '"Be fully autonomous" and "don'"'"'t stop" keep you working. They do not grant either permission.' "$out"
-  expect_has 'no adapter says so and names the project' 'project adapter: none for this repository (example-org/example-service)' "$out"
+  expect_has 'no adapter says so and names the project' 'project adapter: none for this repository (github.com/example-org/example-service)' "$out"
   expect_lacks 'nothing about a gate' 'hook asks' "$out"
   expect_lacks 'nothing about an allow list' 'allows without a request' "$out"
 
@@ -253,6 +256,131 @@ suite() {
   cd "$cwd_before" || exit 1
 }
 
+shared_suite() {
+  project=git.example/Example/Widget
+  repo="$root/shared-worktree"
+  shared="$HOME/.agents/mstack/projects/$project/project.md"
+  legacy="$users/Example/Widget/project.md"
+  peer="$CODEX_HOME/mstack/projects/Example/Widget/project.md"
+  overrides="$users/$project/overrides.md"
+  approval="$users/$project/approval.md"
+  rm -rf "$repo" "$HOME/.agents" "$users" "$CODEX_HOME"
+  mkrepo "$repo" https://GIT.Example/Example/Widget.git
+  mkdir -p "${shared%/*}" "${legacy%/*}" "${peer%/*}" "${approval%/*}"
+  adapter_text Example/Widget peer-legacy > "$peer"
+
+  out=$(resolve claude "$repo")
+  expect_has 'peer legacy gets a path-only diagnostic' "$(record peer "$peer")" "$out"
+  expect_lacks 'peer legacy path never becomes active' "$(printf 'active\t')" "$out"
+  out=$(run "$repo")
+  expect_has 'hook identifies the peer-only legacy path' "$peer" "$out"
+  expect_lacks 'hook never reads peer legacy content' 'peer-legacy / required' "$out"
+  out=$(resolve codex "$repo")
+  expect_has 'Codex resolves its configured legacy path' "$(record legacy "$peer")" "$out"
+  expect_has 'Codex selects its own legacy adapter' "$(record active legacy)" "$out"
+
+  printf '# Shared\n\n## Verification surface\n\nshared-verify\n\n## Harness\n\nshared-harness\n' > "$shared"
+  printf '## Verification surface\n\nclaude-verify\n' > "$overrides"
+  printf '## Approval stages\n\nclaude-policy\n' > "$approval"
+  out=$(run "$repo")
+  expect_has 'shared adapter is injected' "project adapter in effect: $shared" "$out"
+  expect_has 'unrelated shared slots are injected' 'shared-harness' "$out"
+  expect_has 'runtime verification override is injected' 'claude-verify' "$out"
+  expect_has 'runtime approval is injected' 'claude-policy' "$out"
+  expect_has 'hook states per-slot override precedence' 'replace the whole matching shared slots' "$out"
+  expect_lacks 'shared adapter makes the peer diagnostic irrelevant' "$peer" "$out"
+  cp "$shared" "$root/shared-normal.md"
+  { cat "$root/shared-normal.md"; awk 'BEGIN { for (i = 0; i < 3000; i++) printf "한" }'; } > "$shared"
+  out=$(run "$repo")
+  body=$(printf '%s\n' "$out" | awk '/^<project-adapter[^>]*>$/{f=1; next} /^<\/project-adapter[^>]*>$/{f=0} f')
+  n=$(printf '%s' "$body" | wc -c | tr -d ' ')
+  [ "$n" -le 6200 ] && ok || bad 'adapter files share one context cap' "bytes: $n"
+  expect_has 'approval remains visibly marked when the shared file consumes the cap' '</project-adapter-approval>' "$out"
+  expect_lacks 'approval content respects the aggregate cap' 'claude-policy' "$out"
+  printf '%s' "$out" > "$root/split-cap.out"
+  expect_utf8 'aggregate cap respects UTF-8 boundaries' "$root/split-cap.out"
+  mv "$root/shared-normal.md" "$shared"
+  rm -f "$peer"
+  out=$(resolve codex "$repo")
+  expect_has 'Codex also selects shared operational policy' "$(record active shared)" "$out"
+  expect_lacks 'Codex cannot select Claude approval' "$(printf '\napproval\t')" "$out"
+  expect_lacks 'Codex cannot select Claude overrides' "$(printf '\noverrides\t')" "$out"
+  out=$(resolve claude "$repo")
+  expect_has 'HTTPS canonicalizes the host, preserving repository case' "$(record project "$project")" "$out"
+  for url in git@GIT.Example:Example/Widget.git ssh://git@GIT.Example:22/Example/Widget.git https://GIT.Example:443/Example/Widget.git; do
+    git -C "$repo" remote set-url origin "$url"
+    out=$(resolve claude "$repo")
+    expect_has 'SSH forms resolve the same canonical identity' "$(record project "$project")" "$out"
+  done
+  for url in 'file:///Example/Widget.git' ':Example/Widget.git' 'ftp://git.example/Example/Widget.git' \
+             'https://git.example/Example/Widget%2fgit.git' 'https://git.example/Example/Widget.git?secret=fake' \
+             'ssh://git@git.example:2222/Example/Widget.git' 'https://git.example:22/Example/Widget.git'; do
+    git -C "$repo" remote set-url origin "$url"
+    out=$(resolve claude "$repo")
+    expect_lacks 'unsupported origin has no canonical project' "$(printf 'project\t')" "$out"
+    expect_lacks 'unsupported origin never selects shared adapter' "$(record active shared)" "$out"
+    expect_lacks 'resolver suppresses raw origin' "$url" "$out"
+  done
+  git -C "$repo" remote set-url origin https://git.example/Example/Widget.git
+
+  adapter_text Example/Widget claude-legacy > "$legacy"
+  out=$(run "$repo")
+  expect_has 'active legacy retains its approval and operational slots' 'claude-legacy / required' "$out"
+  expect_lacks 'shared is dormant beside an active legacy file' 'shared-harness' "$out"
+  expect_lacks 'local approval is dormant beside an active legacy file' 'claude-policy' "$out"
+  git -C "$repo" remote set-url origin ssh://git@git.example:2222/Example/Widget.git
+  out=$(resolve claude "$repo")
+  expect_has 'non-default port still supports current legacy lookup' "$(record active legacy)" "$out"
+  git -C "$repo" remote set-url origin https://git.example/Example/Widget.git
+  mkdir -p "$repo/.agents/mstack"
+  adapter_text Example/Widget repo-top > "$repo/.agents/mstack/project.md"
+  out=$(run "$repo")
+  expect_has 'repo file outranks both user paths' 'repo-top / required' "$out"
+  expect_lacks 'legacy file stays dormant beside a repo file' 'claude-legacy / required' "$out"
+  expect_lacks 'local approval stays dormant beside a repo file' 'claude-policy' "$out"
+  rm -rf "$repo/.agents" "$legacy"
+
+  printf '### aPpRoVaL\t  stages ###\n\nshared-invalid\n' > "$shared"
+  out=$(run "$repo")
+  expect_has 'shared approval heading fails closed' 'Report it and stop' "$out"
+  expect_lacks 'shared approval bytes are excluded' 'shared-invalid' "$out"
+  expect_lacks 'no local approval with invalid shared' 'claude-policy' "$out"
+  printf '> ## Approval stages\n> quoted-approval\n' > "$shared"
+  out=$(run "$repo")
+  expect_has 'quoted approval heading fails closed' 'Report it and stop' "$out"
+  expect_lacks 'quoted approval bytes are excluded' 'quoted-approval' "$out"
+  printf '## Harness\n\nshared-harness\n' > "$shared"
+  printf 'Approval stages\n---------------\n\noverrides-invalid\n' > "$overrides"
+  out=$(run "$repo")
+  expect_has 'approval in an override fails closed' 'Report it and stop' "$out"
+  expect_lacks 'rejected override bytes are excluded' 'overrides-invalid' "$out"
+  printf '## Verification surface\n\nclaude-verify\n' > "$overrides"
+  printf '## Approval stages\n\napproval-invalid\n\n## Harness\n\nother slot\n' > "$approval"
+  out=$(run "$repo")
+  expect_has 'approval with an additional slot fails closed' 'Report it and stop' "$out"
+  expect_lacks 'rejected approval bytes are excluded' 'approval-invalid' "$out"
+  expect_lacks 'no shared policy presented as active on runtime error' 'project adapter in effect' "$out"
+  printf '## Approval stages\n' > "$approval"
+  out=$(run "$repo")
+  expect_has 'empty approval is malformed' 'Report it and stop' "$out"
+
+  mkdir -p "$CODEX_HOME/mstack/projects/$project"
+  printf '## Approval stages\n\npeer-private-approval\n' > "$CODEX_HOME/mstack/projects/$project/approval.md"
+  rm -f "$approval"
+  ln -s "$CODEX_HOME/mstack/projects/$project/approval.md" "$approval"
+  out=$(run "$repo")
+  expect_has 'symlink approval fails closed' 'Report it and stop' "$out"
+  expect_lacks 'symlink approval bytes are excluded' 'peer-private-approval' "$out"
+  rm -rf "${approval%/*}"
+  ln -s "$CODEX_HOME/mstack/projects/$project" "${approval%/*}"
+  out=$(run "$repo")
+  expect_has 'symlink approval parent fails closed' 'Report it and stop' "$out"
+  expect_lacks 'symlink approval parent bytes are excluded' 'peer-private-approval' "$out"
+  out=$(CLAUDE_CONFIG_DIR="$CODEX_HOME" run "$repo")
+  expect_has 'coincident runtime config directories fail closed' 'Report it and stop' "$out"
+  expect_lacks 'coincident config dirs do not expose approval' 'peer-private-approval' "$out"
+}
+
 mkdir -p "$root/empty-path"
 ran=0
 for s in sh dash bash; do
@@ -260,6 +388,7 @@ for s in sh dash bash; do
   sh_under_test=$p
   ran=$((ran + 1))
   suite
+  shared_suite
 done
 [ "$ran" -gt 0 ] || { echo 'no shell found'; exit 1; }
 printf 'session-start: %s passed, %s failed (shells run: %s)\n' "$pass" "$fail" "$ran"
