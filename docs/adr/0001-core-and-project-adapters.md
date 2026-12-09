@@ -1,6 +1,6 @@
 # ADR-0001: 코어 규칙과 프로젝트 어댑터
 
-상태: 채택. 티켓 갱신과 팀 채팅의 기본 승인 단계는 [ADR-0007](0007-routine-ticket-and-team-chat-updates.md)에서 대체한다.
+상태: 채택. 티켓 갱신과 팀 채팅의 기본 승인 단계는 [ADR-0007](0007-routine-ticket-and-team-chat-updates.md)에서 대체한다. 진입 스킬의 자동 선택 결정은 [ADR-0009](0009-explicit-skill-invocation.md)에서 대체한다.
 
 ## 맥락
 

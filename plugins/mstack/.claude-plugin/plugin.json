@@ -1,7 +1,7 @@
 {
   "name": "mstack",
   "description": "Moonpa Stack and its default moonpa-mode workflow for engineering projects",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "agents": [
     "./agents/poteto-agent.md",
     "./agents/comment-sicko.md"

@@ -62,14 +62,4 @@ Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack
 
 > 이 저장소의 실행 진입점 하나와 관련 검증 방법을 찾아 파일 경로와 함께 설명해 주세요. 읽기 전용으로 조사하고, 적용한 어댑터 또는 기본값과 읽은 플레이북을 알려 주세요.
 
-응답에서 저장소 지침, 어댑터 선택, Investigation 플레이북이 적용됐는지 확인하세요. 일반적인 코드 조사 요청에서도 자동 선택되는지 확인하려면 같은 요청을 스킬 이름 없이 보내세요. [moonpa-mode 진입 규칙](../plugins/mstack/skills/moonpa-mode/SKILL.md), [Investigation 플레이북](../plugins/mstack/skills/mstack/playbooks/investigation.md)
-
-### Claude Code에서 직접 호출만 사용하기
-
-자동으로 선택된 `moonpa-mode`도 프로젝트 어댑터를 따릅니다. 직접 호출할 때만 쓰려면 프로젝트의 `.claude/settings.local.json`에 다음 거부 규칙을 추가하세요. 직접 호출인 `/mstack:moonpa-mode`는 계속 사용할 수 있습니다.
-
-```json
-{ "permissions": { "deny": ["Skill(mstack:moonpa-mode)"] } }
-```
-
-로컬 설정 파일은 전역 gitignore나 `.git/info/exclude`에 추가해 프로젝트 커밋에서 제외하세요. Codex에서는 저장소별 자동 선택만 끄는 옵션을 제공하지 않습니다. [프로젝트별 자동 선택에 관한 결정](adr/0001-core-and-project-adapters.md#결정)
+응답에서 저장소 지침, 어댑터 선택, Investigation 플레이북이 적용됐는지 확인하세요. mstack 스킬은 두 런타임 모두 직접 호출할 때 실행합니다. [moonpa-mode 진입 규칙](../plugins/mstack/skills/moonpa-mode/SKILL.md), [Investigation 플레이북](../plugins/mstack/skills/mstack/playbooks/investigation.md), [호출 방식 결정](adr/0009-explicit-skill-invocation.md)

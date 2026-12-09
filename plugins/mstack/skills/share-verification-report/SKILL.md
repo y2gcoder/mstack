@@ -1,6 +1,7 @@
 ---
 name: share-verification-report
-description: "Share an existing verification report through a link the intended viewer can open on another device. Use for '검증 보고서 공유', '검증보고서 공유', or an explicit share-verification-report invocation."
+description: "Share an existing verification report through a link the intended viewer can open on another device. Invoke to share a verification report (검증 보고서 공유)."
+disable-model-invocation: true
 allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 

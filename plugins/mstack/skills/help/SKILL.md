@@ -8,7 +8,7 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 # mstack help
 
-The table below lists the standalone commands registered by this copy of the plugin. When asked whether a named workflow has a standalone command, look up its row and use the row to answer. The skill picker in Codex uses `$mstack:<name>`. Claude Code uses `/mstack:<name>`. Explicit-only skills are registered for manual invocation, including in turns where the model only sees the automatic-invocation list.
+The table below lists the standalone commands registered by this copy of the plugin. When asked whether a named workflow has a standalone command, look up its row and use the row to answer. The skill picker in Codex uses `$mstack:<name>`. Claude Code uses `/mstack:<name>`. Every standalone mstack skill requires explicit invocation.
 
 With no arguments, show the whole table. When asked about a listed command, give the current runtime's invocation and any other invocation route the user requests.
 

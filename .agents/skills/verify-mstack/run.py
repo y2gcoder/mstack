@@ -33,6 +33,7 @@ from runtimes import (
 )
 
 HARNESS = Path(__file__).resolve().parent
+INVOCATION_CHECK = Path("scripts/check_skill_invocation.py")
 HARNESS_FILES = ("run.py", "runtimes.py", "cases.py", "contamination.py", "judge.py", "blinding.py")
 CASE = HARNESS / "cases" / "sharpen"
 SHARPEN = "mstack:sharpen"
@@ -212,7 +213,11 @@ def revision(ref):
     ).strip()
 
 
-def snapshot(root, commit):
+class InvocationPolicyError(Exception):
+    pass
+
+
+def snapshot(root, commit, *, check_invocation=False):
     source = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
     with tempfile.TemporaryFile(dir=root) as archive:
         subprocess.run(["git", "archive", commit, ".agents/plugins", "plugins/mstack"],
@@ -220,7 +225,29 @@ def snapshot(root, commit):
         archive.seek(0)
         with tarfile.open(fileobj=archive) as tar:
             tar.extractall(source, filter="data")
+    if check_invocation and subprocess.check_output(
+        ["git", "ls-tree", "--name-only", commit, "--", str(INVOCATION_CHECK)], text=True,
+    ):
+        result = subprocess.run(
+            [sys.executable, "-B", str(HARNESS.parents[2] / INVOCATION_CHECK), "--repo", str(source)],
+            capture_output=True, text=True,
+        )
+        if result.returncode:
+            raise InvocationPolicyError((result.stdout + result.stderr).strip())
+        print(result.stdout.rstrip())
     return source
+
+
+def verification_sources(root, commits, evidence):
+    try:
+        return {key: snapshot(root, commit, check_invocation=(key == "head"))
+                for key, commit in commits.items()}
+    except InvocationPolicyError as exc:
+        save(evidence, "summary.json", {
+            "status": "FAIL", "revisions": commits, "reason": str(exc),
+        })
+        print(f"{exc}\nFAIL — {evidence / 'summary.json'}")
+        return None
 
 
 def batch_directory():
@@ -525,7 +552,9 @@ def main_entry(args, case, parser):
     outputs, sessions = {}, {}
     with batch_directory() as temporary, ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
-        sources = {key: snapshot(root, commit) for key, commit in commits.items()}
+        sources = verification_sources(root, commits, args.evidence)
+        if sources is None:
+            return EXIT_CODES["FAIL"]
         planned = []
         record_versions(summary, runtimes)
         checkouts = checkout_roots()
@@ -691,7 +720,9 @@ def main_task(args, cases):
         summary["notes"].append(isolation["reason"])
     with batch_directory() as temporary, ThreadPoolExecutor(6) as pool:
         root = Path(temporary).resolve()
-        sources = {key: snapshot(root, commit) for key, commit in commits.items()}
+        sources = verification_sources(root, commits, args.evidence)
+        if sources is None:
+            return EXIT_CODES["FAIL"]
         record_versions(summary, runtimes)
         checkouts = checkout_roots()
         by_name = {case.name: case for case in cases}

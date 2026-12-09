@@ -1,6 +1,7 @@
 ---
 name: moonpa-mode
 description: "Default engineering workflow for a code repository. Use for code investigation, bug fixes, feature design, refactoring, performance, code review, CI, and project static analysis recommendations. 저장소의 코드 조사·버그 수정·기능 설계·리팩터링·성능 개선·코드 리뷰·CI·정적 분석 추천을 요청할 때 사용한다."
+disable-model-invocation: true
 allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 
@@ -8,7 +9,7 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 mstack maintains its own engineering rules, playbooks, principles, and named workflows. Pieces of them come from Lauren Tan’s MIT-licensed pstack, and the plugin’s [NOTICE](../../NOTICE.md) keeps the origin and license.
 
-Resolve paths relative to this `SKILL.md`. In Claude Code, resolve them from the skill’s base directory and open the files with the `Read` tool. On both automatic and explicit invocation, complete these reads before working on the project:
+Resolve paths relative to this `SKILL.md`. In Claude Code, resolve them from the skill’s base directory and open the files with the `Read` tool. Complete these reads before working on the project.
 
 1. Read the adapter for the current runtime, [Codex](../mstack/references/codex.md) or [Claude Code](../mstack/references/claude-code.md), the [external action stages](../mstack/references/external-actions.md), and the [engineering rules](../mstack/references/engineering-rules.md).
 2. Resolve and read the [project adapter](../mstack/references/project-adapter.md). When its Task tracker slot names a tracker, also read the [tracker interface](../mstack/references/tracker.md) and that implementation.
