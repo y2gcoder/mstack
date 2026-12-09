@@ -1,5 +1,3 @@
-"""Tests for check_links.py and check_hook_sync.py. Each check must fail on a real violation in a copy of the plugin."""
-
 import contextlib
 import io
 import shutil
@@ -9,6 +7,7 @@ from pathlib import Path
 
 import check_hook_sync as hs
 import check_links as cl
+import check_skill_invocation as si
 
 ROOT = cl.ROOT
 
@@ -114,6 +113,56 @@ class HookSync(Copy):
         code, out = run(hs, "--repo", str(self.tmp))
         self.assertEqual(code, 1, out)
         self.assertIn("expected four", out)
+
+
+class SkillInvocation(Copy):
+    def test_the_real_tree_passes(self):
+        code, out = run(si, "--repo", str(ROOT))
+        self.assertEqual(code, 0, out)
+
+    def test_new_skill_requires_both_settings(self):
+        skill = self.tmp / "plugins/mstack/skills/new-skill"
+        skill.mkdir()
+        (skill / "SKILL.md").write_text(
+            "---\nname: new-skill\n---\n\ndisable-model-invocation: true\n", encoding="utf-8")
+        code, out = run(si, "--repo", str(self.tmp))
+        self.assertEqual(code, 1, out)
+        self.assertIn("new-skill/SKILL.md", out)
+        self.assertIn("disable-model-invocation: true", out)
+        self.assertIn("new-skill/agents/openai.yaml", out)
+        self.assertIn("policy.allow_implicit_invocation: false", out)
+
+    def test_claude_requires_a_boolean_in_frontmatter(self):
+        skill = self.tmp / "plugins/mstack/skills/moonpa-mode/SKILL.md"
+        original = skill.read_text(encoding="utf-8")
+        for setting in ("false", '"true"'):
+            with self.subTest(setting=setting):
+                skill.write_text(original.replace("disable-model-invocation: true",
+                                                  f"disable-model-invocation: {setting}"), encoding="utf-8")
+                code, out = run(si, "--repo", str(self.tmp))
+                self.assertEqual(code, 1, out)
+                self.assertIn("moonpa-mode/SKILL.md", out)
+
+    def test_codex_requires_a_boolean_directly_under_policy(self):
+        config = self.tmp / "plugins/mstack/skills/in-your-own-words/agents/openai.yaml"
+        for contents in ("policy:\n", "policy:\n  allow_implicit_invocation: true\n",
+                         'policy:\n  allow_implicit_invocation: "false"\n',
+                         "interface:\n  allow_implicit_invocation: false\n",
+                         "malformed YAML\npolicy:\n  allow_implicit_invocation: false\n",
+                         "policy:\n  nested:\n    allow_implicit_invocation: false\n",
+                         "policy:\n  allow_implicit_invocation: true\n  allow_implicit_invocation: false\n"):
+            with self.subTest(contents=contents):
+                config.write_text(contents, encoding="utf-8")
+                code, out = run(si, "--repo", str(self.tmp))
+                self.assertEqual(code, 1, out)
+                self.assertIn("in-your-own-words/agents/openai.yaml", out)
+
+    def test_resource_directories_are_outside_the_skill_inventory(self):
+        nested = self.refs / "example"
+        nested.mkdir()
+        (nested / "SKILL.md").write_text("# Example\n", encoding="utf-8")
+        code, out = run(si, "--repo", str(self.tmp))
+        self.assertEqual(code, 0, out)
 
 
 if __name__ == "__main__":

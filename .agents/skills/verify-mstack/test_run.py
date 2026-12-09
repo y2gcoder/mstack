@@ -589,7 +589,7 @@ class TaskRunnerEndToEnd(unittest.TestCase):
         evidence = tmp / "evidence"
         sources, seen = [], {}
 
-        def snapshot(root, commit):
+        def snapshot(root, commit, *, check_invocation=False):
             path = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
             sources.append(path)
             return path
@@ -756,7 +756,7 @@ class EntryCasesStillRun(unittest.TestCase):
         case = load_case(name)
         base_commit = case.baseline.ljust(40, "0")
 
-        def snapshot(root, commit):
+        def snapshot(root, commit, *, check_invocation=False):
             path = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
             sources.append(path)
             return path
@@ -952,6 +952,44 @@ def make_git_repo(path, *args):
     env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
     quiet = ["-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
     subprocess.run(["git", *quiet, *args], cwd=path, check=True, capture_output=True, env=env)
+
+
+class InvocationPolicyPreflight(unittest.TestCase):
+    def test_a_regression_in_the_committed_head_stops_before_model_sessions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            make_git_repo(repo, "init")
+            marketplace = repo / ".agents/plugins/marketplace.json"
+            marketplace.parent.mkdir(parents=True)
+            marketplace.write_text("{}", encoding="utf-8")
+            skill = repo / "plugins/mstack/skills/sample/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("---\nname: sample\n---\n", encoding="utf-8")
+            make_git_repo(repo, "add", ".")
+            make_git_repo(repo, "commit", "-m", "Legacy base")
+            checker = repo / run_module.INVOCATION_CHECK
+            checker.parent.mkdir()
+            checker.write_text("raise RuntimeError('never run the checker from the candidate')\n",
+                               encoding="utf-8")
+            skill.write_text("---\nname: sample\ndisable-model-invocation: true\n---\n", encoding="utf-8")
+            make_git_repo(repo, "add", ".")
+            make_git_repo(repo, "commit", "-m", "Head requires explicit invocation")
+            config = skill.parent / "agents/openai.yaml"
+            config.parent.mkdir()
+            config.write_text("policy:\n  allow_implicit_invocation: false\n", encoding="utf-8")
+            for case in ("sharpen", "stale-lock"):
+                with self.subTest(case=case):
+                    evidence = repo / case
+                    done = subprocess.run(
+                        [sys.executable, "-B", str(run_module.HARNESS / "run.py"), "--case", case,
+                         "--base", "HEAD~", "--evidence", str(evidence)],
+                        cwd=repo, capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                    summary = json.loads((evidence / "summary.json").read_text())
+                    self.assertEqual(summary["status"], "FAIL")
+                    self.assertIn("sample/agents/openai.yaml", summary["reason"])
+                    self.assertFalse((evidence / "plan.json").exists())
 
 
 class ContaminationByLocation(unittest.TestCase):
@@ -1315,7 +1353,7 @@ class EntryCasesKeepContamination(unittest.TestCase):
         evidence, sources = tmp / "evidence", []
         case = load_case("sharpen")
 
-        def snapshot(root, commit):
+        def snapshot(root, commit, *, check_invocation=False):
             path = Path(tempfile.mkdtemp(prefix="bundle-", dir=root))
             sources.append(path)
             return path

@@ -9,6 +9,8 @@ Use the [mstack Eval playbook](../../../plugins/mstack/skills/mstack/references/
 
 Run from the repository root with the pinned Python and authenticated local CLIs. On macOS, add `--claude-keychain` if your existing Claude subscription credentials live in Keychain. Use a new evidence directory per run. Runs use a temporary `HOME` and `CODEX_HOME`, never the real ones. Do not delete the temporary credentials while a run is going. The runner removes the whole temporary directory when it finishes.
 
+Before starting model sessions, the runner checks the archived head's skill invocation settings when that revision contains `scripts/check_skill_invocation.py`. A failure stops the comparison and records the file and expected setting in `summary.json`. The base and historical heads that predate the checker remain available for comparison. Run `mise run check:skill-invocation` to check uncommitted changes.
+
 ## What confines a candidate
 
 On macOS, Claude Code candidates require `sandbox-exec` and Claude Code v2.1.257 or later. That version added the [file-tool working-directory policy](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories). The runner marks the candidate `BLOCKED` before creating its profile if the requirement fails.
