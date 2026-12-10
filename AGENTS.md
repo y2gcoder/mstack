@@ -11,7 +11,7 @@
 
 ## 변경 흐름
 
-- 골격과 설계 변경은 로컬 main에 커밋한다. 원격에서 CI가 통과하면 브랜치와 PR로 변경한다. 병합은 "외부 변경"을 따른다.
+- 변경은 작업 브랜치에 커밋하고 PR로 낸다. 병합은 "외부 변경"을 따른다.
 - 브랜치와 작업 공간은 선택한 하네스의 워크트리 절차에 따라 만든다. [Orca 어댑터](plugins/mstack/skills/mstack/references/harness-orca.md)와 [Rex 어댑터](plugins/mstack/skills/mstack/references/harness-rex.md)의 `Isolate` 항목을 참고한다. Claude Code 서브에이전트 격리 워크트리는 그 세션 안에서 PR로 내거나 지운다.
 - 커밋은 lefthook 훅(gitleaks)을 통과시켜서 한다.
 - 작업 보고(한 일, 검증, 남은 일)는 PR 본문에 쓴다.
