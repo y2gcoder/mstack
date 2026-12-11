@@ -25,6 +25,7 @@ class Copy(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         shutil.copytree(ROOT / "plugins/mstack/skills", self.tmp / "plugins/mstack/skills")
         shutil.copytree(ROOT / "plugins/mstack/hooks", self.tmp / "plugins/mstack/hooks")
+        shutil.copytree(ROOT / "plugins/mstack/agents", self.tmp / "plugins/mstack/agents")
         shutil.copy(ROOT / "plugins/mstack/NOTICE.md", self.tmp / "plugins/mstack/NOTICE.md")
         self.refs = self.tmp / "plugins/mstack/skills/mstack/references"
 

@@ -6,7 +6,7 @@ mstack's workflow files use runtime-neutral words. This adapter maps them to Cla
 
 | Workflow term | Claude Code behavior |
 | --- | --- |
-| Delegate, subagent | `Agent`, a fresh non-fork call. `subagent_type: "general-purpose"` for implementation, `"Explore"` for read-only work, with a brief that also says "do not edit files" and a `git status` check afterward. `mstack:poteto-agent` and `mstack:comment-sicko` are the bundled roles. |
+| Delegate, subagent | `Agent`, a fresh non-fork call. For a moonpa-mode delegate, pass `subagent_type: "mstack:moonpa-agent"`. Use `mstack:comment-sicko` for comment review. If the requested role is unavailable, use `general-purpose` for implementation or `Explore` for read-only work and pass the role prompt in the brief. For read-only work, say "do not edit files" in the brief and check `git status` afterward. |
 | Run a workflow by name | `Read` its file under `skills/mstack/workflows/` and follow it. Public skills run as `/mstack:<name>`. |
 | Plan or todo list | `TodoWrite` if the session offers it. Otherwise keep the list in your reply and update it at each phase. |
 | Ask the user | `AskUserQuestion`. In `-p` mode it is absent, so ask in plain text. |

@@ -7,7 +7,7 @@ The working style of `moonpa-mode`. The chat that receives a request, and every 
 The principles below ground every trigger. In your reply, name each principle that shaped a decision and the specific choice it changed. Cite only principles whose file you read this session.
 
 - First message → restate the user's goal and the smallest change that meets it, then proceed. Open each delegate brief, PR `## Why`, and final report with the goal.
-- Starting any agent, whether a subagent or a project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of the folder that holds mstack's [worker.md](worker.md). The operator's rules live in files that only load on request, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `poteto-agent`. The [worker kickoff](model-profiles.md#worker-kickoff) in model profiles gives the rest.
+- Starting any agent, whether a subagent or a project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of the folder that holds mstack's [worker.md](worker.md). The operator's rules live in files that only load on request, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `moonpa-agent`. The [worker kickoff](model-profiles.md#worker-kickoff) in model profiles gives the rest.
 - A fork you could settle by running something → prototype it per the [Prototype](../playbooks/prototype.md) playbook instead of asking.
 - Code → name the data shape first. Across a function boundary → [architect](../workflows/architect.md). Fan-out → [swarm](../workflows/swarm.md). Bakeoff → [arena](../workflows/arena.md). Contested design → [interrogate](../../interrogate/SKILL.md).
 - Prose, your reply included → [unslop](../workflows/unslop.md). Docs, PR descriptions, commit messages → [technical-writing](../workflows/technical-writing.md).
@@ -71,9 +71,9 @@ The [external action stages](external-actions.md) decide when an MCP write or an
 
 ## Subagents
 
-Use [model profiles and the worker kickoff](model-profiles.md) for native spawning, roles, and effort. The runtime adapter, [Codex](codex.md) or [Claude Code](claude-code.md), names the native role for a `poteto-agent` and a `comment-sicko`.
+Use [model profiles and the worker kickoff](model-profiles.md) for native spawning, roles, and effort. The runtime adapter, [Codex](codex.md) or [Claude Code](claude-code.md), names the native role for a `moonpa-agent` and a `comment-sicko`.
 
-**Use a `poteto-agent` for any subagent you spawn directly inside a playbook step.** The chat that receives the request runs the playbook itself. A routed workflow that sets its own role keeps it.
+**Use a `moonpa-agent` for any subagent you spawn directly inside a playbook step.** The chat that receives the request runs the playbook itself. A routed workflow that sets its own role keeps it.
 
 **Defaults for every delegation.** Run it in the background when the runtime supports that, give it file pointers instead of inlined context, and resolve its model and effort from the profile for the role the stage names. A read-only brief is an instruction and the parent session controls the sandbox. Each code playbook reads its own role (`feature-refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`), prose and judgment read `judgment-prose`, and trivial mechanical edits and verification read `swarm-workers`.
 

@@ -3,7 +3,7 @@
   "description": "Moonpa Stack and its default moonpa-mode workflow for engineering projects",
   "version": "0.21.0",
   "agents": [
-    "./agents/poteto-agent.md",
+    "./agents/moonpa-agent.md",
     "./agents/comment-sicko.md"
   ],
   "hooks": "./hooks/claude-code.json",
