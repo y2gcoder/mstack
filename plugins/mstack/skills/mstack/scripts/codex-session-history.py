@@ -19,7 +19,7 @@ INTERACTIVE_THREADS = """
 
 
 def open_readonly(path):
-    connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro")
+    connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     return closing(connection)
 
