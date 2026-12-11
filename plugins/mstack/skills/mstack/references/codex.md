@@ -26,7 +26,7 @@ mstack's workflow files use runtime-neutral words. This adapter maps them to Cod
 
 ## Native roles
 
-Use `mstack-delegate` for `poteto-agent` and `mstack-comment-review` for `comment-sicko`. Pass the absolute path of the agent prompt from the plugin's `agents/` folder and the absolute path of [engineering-rules.md](engineering-rules.md) in each delegate brief. If the named role is unavailable, use its agent prompt with the built-in `worker` or `explorer` as appropriate.
+Use `mstack-delegate` for [`moonpa-agent`](../../../agents/moonpa-agent.md) and `mstack-comment-review` for `comment-sicko`. Pass the absolute path of the agent prompt from the plugin's `agents/` folder and the absolute path of [engineering-rules.md](engineering-rules.md) in each delegate brief. If the named role is unavailable, use its agent prompt with the built-in `worker` or `explorer` as appropriate.
 
 ## Delegation settings
 

@@ -1,6 +1,6 @@
 # ADR-0008: 가져온 워크플로를 mstack이 직접 관리한다
 
-상태: 채택
+상태: 채택. 위임 에이전트의 호출 이름은 [ADR-0012](0012-moonpa-agent-name.md)로 대체한다.
 
 [ADR-0003](0003-follow-pstack-upstream-by-default.md)을 대체한다.
 
