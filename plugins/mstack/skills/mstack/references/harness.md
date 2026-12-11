@@ -2,6 +2,14 @@
 
 Use the harness to carry out the [orchestration rules](orchestration.md). The runtime adapter selects the implementation. A harness may combine operations in a single call.
 
+## Before choosing a worktree procedure
+
+1. Use the requested revision or the repository's usual worktree base. For a remote-tracking branch, fetch the matching branch from its configured remote. Pin the base with `git rev-parse --verify --end-of-options "$base^{commit}"`. If the fetch or resolution fails, report the error before creating a worktree.
+2. Read the repository instructions and tracked project adapter from the pinned commit. Use `git show <commit>:AGENTS.md` and `git show <commit>:.agents/mstack/project.md` for files present at that commit. Read any other repository instruction files that govern the target from the same commit. Keep operator and global instructions in force. For the worktree decision, apply the [project adapter lookup order](project-adapter.md#lookup) using the tracked adapter at the pinned commit. If that commit has no tracked adapter, look for an untracked repository adapter in the invoking checkout, then use the usual runtime-local and shared lookup.
+3. Apply the runtime's harness selection. If a repository instruction at the pinned commit still requires a different harness, report the instruction and resolve the conflict before creating a worktree. Pass the pinned commit to Isolate when it accepts a revision.
+
+## Operations
+
 | Operation | Input | Result | On failure |
 | --- | --- | --- | --- |
 | Isolate | Task, base workspace, and revision | Separate workspace for the requested revision, where the project adapter's Worktree setup has run | Report the isolation error. Keep edits out of the coordinator's workspace. |
