@@ -4,7 +4,7 @@ A project adapter names a project's skills, commands, and procedures. Use [setup
 
 ## Lookup
 
-Resolve the adapter once before choosing a playbook. Run [project-adapter.sh](../scripts/project-adapter.sh) from the installed plugin, passing the current runtime (`codex` or `claude`) and the invoking checkout.
+Resolve the adapter before choosing a playbook. Run [project-adapter.sh](../scripts/project-adapter.sh) from the installed plugin, passing the current runtime (`codex` or `claude`) and the invoking checkout. For worktree decisions, follow [Before choosing a worktree procedure](harness.md#before-choosing-a-worktree-procedure) to read the tracked adapter at the intended base.
 
 ```sh
 sh "<installed mstack skill directory>/scripts/project-adapter.sh" codex "$PWD"
