@@ -1,0 +1,16 @@
+# 작업에 맞는 플레이북 고르기
+
+`moonpa-mode`를 호출하면 에이전트가 런타임 지침과 프로젝트 어댑터를 확인하고 요청에 맞는 플레이북을 읽습니다. 계획 도구가 있으면 플레이북의 단계를 그 도구에 옮깁니다. 단계에서 필요한 원칙과 워크플로는 해당 단계에서 읽습니다. [플레이북 선택 규칙](../../plugins/mstack/skills/mstack/references/engineering-rules.md#playbooks)
+
+| 하고 싶은 일 | `moonpa-mode`에 줄 요청 | 플레이북 |
+| --- | --- | --- |
+| 코드를 이해하기 | 결제 요청이 라우터에서 저장까지 어떻게 흐르는지 파일 경로로 설명해 줘. | [Investigation](../../plugins/mstack/skills/mstack/playbooks/investigation.md) |
+| 버그를 고치기 | 실패한 알림을 재시도하면 같은 알림이 두 번 가. 먼저 재현하고 수정한 뒤 같은 경로에서 한 건만 전송되는 걸 확인해 줘. | [Bug fix](../../plugins/mstack/skills/mstack/playbooks/bug-fix.md) |
+| 기능을 추가하기 | 대출한 회원 본인만 대출 기간을 14일 연장할 수 있게 해 줘. 다른 회원의 요청을 거절하는 경우도 실행해서 보여줘. | [Feature](../../plugins/mstack/skills/mstack/playbooks/feature.md) |
+| 느린 경로를 개선하기 | 상품 목록이 느려. 같은 데이터로 수정 전후 응답 시간을 측정하고 병목을 설명해 줘. | [Perf issue](../../plugins/mstack/skills/mstack/playbooks/perf-issue.md) |
+
+요청에는 **목표, 지켜야 할 동작, 완료를 판단할 증거**를 넣으세요. 실행 환경이나 변경 범위에 제약이 있으면 함께 적습니다. 플레이북 선택은 에이전트에 맡길 수 있습니다.
+
+특정 워크플로를 원하면 이름을 적으세요. 예를 들어 `moonpa-mode`에 “이 설계에 `arena`를 실행해 줘”라고 요청할 수 있습니다. 공개 스킬인 `how`나 `interrogate`는 각 런타임에서 직접 호출할 수도 있습니다. [워크플로 목록과 호출 방식](../../plugins/mstack/skills/mstack/references/workflows.md)
+
+다음 [원칙 이름으로 방향 잡기](03-principles.md)

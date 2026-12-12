@@ -2,7 +2,7 @@
 
 로렌 탄의 pstack을 바탕으로 다듬은 Codex와 Claude Code용 개발 흐름 플러그인이다. 어느 프로젝트에서든 그 저장소의 지침을 먼저 따르고, 프로젝트마다 다른 도구와 절차는 프로젝트 어댑터로 연결한다.
 
-**처음 설치하거나 새 저장소에 적용하려면 [mstack 설치와 프로젝트 적용 가이드](docs/setup-guide.md)를 따라가세요.**
+**[mstack 사용 가이드](docs/guide/README.md)**에서 첫 요청, 플레이북 선택, 원칙 적용, 검증과 PR, 장시간 작업을 살펴보세요. 설치·업데이트 명령과 설정 경로는 [설치와 프로젝트 적용](docs/setup-guide.md)에 있습니다.
 
 mstack 스킬은 모두 직접 호출해서 쓴다. 코드 조사, 버그 수정, 기능 설계에는 Codex에서 `$`를 입력해 [`mstack:moonpa-mode`](plugins/mstack/skills/moonpa-mode/SKILL.md)를 선택하거나 Claude Code에서 `/mstack:moonpa-mode`를 입력한 뒤 요청을 적는다. `mstack:help`에서 `how`, `in-your-own-words`, `interrogate`, `sharpen`, `reflect`, `reframe`, `statechart`, 프로젝트 검증 스킬 생성과 PR 독립 검증을 직접 호출하는 방법을 볼 수 있다. [0.4.0의 pstack 반영 내역](docs/pstack-0.4.0.md)에 각 기능의 출처를, [pstack 0.15.51 변경 검토 기록](docs/pstack-0.15.51.md)에 0.15.51까지의 원본 변경에서 흡수하거나 건너뛰거나 보류한 것을 정리했다.
 
