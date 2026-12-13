@@ -15,10 +15,14 @@ With no arguments, show the whole table. When asked about a listed command, give
 | Skill | Use it to |
 | --- | --- |
 | [moonpa-mode](../moonpa-mode/SKILL.md) | Pick and run the engineering playbook for a task. |
-| [setup-mstack](../setup-mstack/SKILL.md) | Configure models and reasoning effort, and find project verification setup. |
+| [setup-mstack](../setup-mstack/SKILL.md) | Configure role runtimes, execution adapters, models, and reasoning effort. Check project verification setup. |
 | [setup-project](../setup-project/SKILL.md) | Create, show, or check this repository's project adapter. |
 | [how](../how/SKILL.md) | Understand code flow or where a change belongs. |
 | [in-your-own-words](../in-your-own-words/SKILL.md) | Restate the goal and the problem before starting work. |
+| [architect](../architect/SKILL.md) | Compare designs before choosing types, interfaces, and module boundaries. |
+| [arena](../arena/SKILL.md) | Compare independent attempts at one brief and combine their work. |
+| [swarm](../swarm/SKILL.md) | Assign parallel slices or run a race, then collect the results. |
+| [orchestrate](../orchestrate/SKILL.md) | Coordinate dependent tasks and independent verification across worker sessions. |
 | [interrogate](../interrogate/SKILL.md) | Challenge a change or design and reproduce findings. |
 | [sharpen](../sharpen/SKILL.md) | Rewrite a task prompt with concrete methods, evidence, and experiments. |
 | [reflect](../reflect/SKILL.md) | Review a session and propose durable improvements to existing skills. You can also ask `moonpa-mode` to run reflect. |

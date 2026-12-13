@@ -8,11 +8,13 @@ Bun or Node 24 (use Bash for `wt.sh`). Apply these mappings to the
 | Operation | Rex mapping |
 | --- | --- |
 | Isolate | In the repository, run `wt.sh new NAME [--issue N] [--base origin/main]`. Use the returned absolute directory as the worker workspace and complete Worktree setup there before Start. |
-| Start | Run `bun rex-spawn.ts --runtime claude\|codex --task SLUG --cwd DIR --brief FILE`. Pass the resolved `--model` and `--effort` when set. The default anchor is `REX_BLOCK`. Supply `--coordinator BLOCK` to target another known coordinator. Save the returned `{block_id,label,window}` and the workspace path. |
+| Start | Run `bun rex-spawn.ts --runtime claude\|codex --task SLUG --cwd DIR --brief FILE --coordinator FULL_BLOCK`. Pass the resolved `--model` and `--effort`. Save the returned `{block_id,label,window}` and the workspace path. |
 | Await | Run `bun rex-await.ts --block BLOCK --label LABEL [--session SESSION] [--timeout SECONDS]`. Exit 0 returns `{block,state,kind,report}`, exit 2 means timeout, and exit 1 means error. The full block ID can also select the session. A missing kind or report is JSON `null`. |
-| Read | Read `done.md` or `ask.md` at the reported path. For current status and blocker details, use `rex block call -b BLOCK program_status` and `rex capture -b BLOCK --trim --unwrap`. Inspect `git -C DIR status` and the diff or commits separately. |
-| Instruct | Use `rex send --submit -b BLOCK -- "MESSAGE"` for another prompt, and `rex send-key -b BLOCK KEY` for a separately authorized answer to a known screen. Check the receipt and pane before retrying. |
+| Read | Read `done.md` or `ask.md` at the reported path. For status and blocker details, use `rex block call -s SESSION -b BLOCK program_status` and `rex capture -s SESSION -b BLOCK --trim --unwrap`. Inspect `git -C DIR status` and the diff or commits separately. |
+| Instruct | Use `rex send --submit -s SESSION -b BLOCK -- "MESSAGE"` for another prompt, and `rex send-key -s SESSION -b BLOCK KEY` for a separately authorized answer to a known screen. Check the receipt and pane before retrying. |
 | Release/clean | Close the specific worker pane with `rex block close BLOCK`. From the repository, use `wt.sh ls` to inspect worktrees and `wt.sh rm NAME` to remove a clean worktree with no unpublished commits. `wt.sh gc --merged` previews clean squash-merged candidates. After operator confirmation, remove one candidate with `wt.sh gc --merged --confirm NAME`. |
+
+Use the coordinator block confirmed by the resolver. In a shared Rex server, get the session and full block ID from the intended target or the receipt for a new session. `REX_BLOCK` and `rex whoami` can belong to another pane. Use explicit targets through Start, Await, Read, and Instruct.
 
 After `wt.sh new` returns, read the resolved [project adapter](project-adapter.md#slots) for
 its **Worktree setup** commands. Run them with the new workspace as the working

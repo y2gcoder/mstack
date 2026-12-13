@@ -71,11 +71,11 @@ The [external action stages](external-actions.md) decide when an MCP write or an
 
 ## Subagents
 
-Use [model profiles and the worker kickoff](model-profiles.md) for native spawning, roles, and effort. The runtime adapter, [Codex](codex.md) or [Claude Code](claude-code.md), names the native role for a `moonpa-agent` and a `comment-sicko`.
+Use [worker execution](worker-execution.md) for role resolution, launch, and evidence. The runtime adapter, [Codex](codex.md) or [Claude Code](claude-code.md), names the native role for a `moonpa-agent` and a `comment-sicko`.
 
 **Use a `moonpa-agent` for any subagent you spawn directly inside a playbook step.** The chat that receives the request runs the playbook itself. A routed workflow that sets its own role keeps it.
 
-**Defaults for every delegation.** Run it in the background when the runtime supports that, give it file pointers instead of inlined context, and resolve its model and effort from the profile for the role the stage names. A read-only brief is an instruction and the parent session controls the sandbox. Each code playbook reads its own role (`feature-refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`), prose and judgment read `judgment-prose`, and trivial mechanical edits and verification read `swarm-workers`.
+**Defaults for every delegation.** Run it in the background when the runtime supports that, give it file pointers instead of inlined context, and resolve the launch settings for the role the stage names. A read-only brief is an instruction and the parent session controls the sandbox. Each code playbook reads its own role (`feature-refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`), prose and judgment read `judgment-prose`, and trivial mechanical edits and verification read `swarm-workers`.
 
 You own every subagent's work. Review the diff and write your own summary. A second opinion is the same prompt on another model family, checked as the [model profiles' panel rules](model-profiles.md#panels-and-cross-judging) describe.
 

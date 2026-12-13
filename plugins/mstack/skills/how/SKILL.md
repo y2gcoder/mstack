@@ -20,7 +20,7 @@ Spawn one fresh read-only delegate that explores and explains in one pass. Give 
 
 > You are writing an architectural explanation for a senior engineer. Explore the codebase and write an explanation that a senior engineer unfamiliar with this area could read and walk away with a solid mental model. They should understand the architecture well enough to start working in it confidently. You have read-only access to the codebase.
 
-The delegate takes the `judgment-prose` role in [model profiles](../mstack/references/model-profiles.md), and its kickoff starts with the worker line that the profile's [worker kickoff](../mstack/references/model-profiles.md#worker-kickoff) names.
+The delegate uses `judgment-prose` through [worker execution](../mstack/references/worker-execution.md), and its kickoff starts with the worker line that the profile's [worker kickoff](../mstack/references/model-profiles.md#worker-kickoff) names.
 
 ## 2. Present
 

@@ -11,16 +11,17 @@ Use the runtime's environment to resolve the path before opening the file. In Co
 
 If you cannot establish the path, report that the profile is unavailable. Before editing, ask for the runtime's config directory if it is still unknown.
 
-A missing file is an empty profile. An optional `# budget: large`, `# budget: medium`, or `# budget: small` line controls defaults. Other comment lines are ignored. With no budget line, use `large`. Report duplicate or invalid budget lines, and use `large` until explicitly reset. Each role row has three whitespace-separated fields: `role model effort`. Single-value roles take one row. A panel or pool takes one row per pair, in file order. Repeated pairs in a list are valid. For example:
+A missing file is an empty profile. An optional `# budget: large`, `# budget: medium`, or `# budget: small` line controls defaults. Other comment lines are ignored. With no budget line, use `large`. Report duplicate or invalid budget lines, and use `large` until explicitly reset. Each role row starts with `role model effort`. Optional `runtime=ID` and `harness=ID` select the route for that row. Repeat `fallback=runtime/harness/effort/model` to permit alternatives in order. Omitted runtime and harness mean the invoking runtime and native delegation. Single-value roles take one row. A panel or pool takes one row per pair, in file order. Repeated pairs in a list are valid. For example:
 
 ```text
 judgment-prose opus high
 arena-runners opus high
 arena-runners inherit-parent inherit
 arena-runners sonnet medium
+arena-runners gpt-6.3-astra high runtime=codex harness=rex fallback=codex/orca/high/gpt-6.3-astra
 ```
 
-`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer`, `how-explainer`, `hardest-tasks`, and `architect-runners`. [setup-mstack](../../setup-mstack/SKILL.md) can clear them. Report a malformed row or multiple rows for a single-value key when using that role. Treat the affected role as unset. A malformed row makes its whole list unset so a partial edit cannot silently change the panel size.
+`inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort and the invoking runtime's native adapter. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer`, `how-explainer`, `hardest-tasks`, and `architect-runners`. [setup-mstack](../../setup-mstack/SKILL.md) can clear them. Report a malformed row or multiple rows for a single-value key when using that role. Treat malformed legacy model/effort rows as unset. When the role contains route options, block the affected role until the profile is corrected. A parsing error applies to the whole role so a partial edit cannot change the panel size or select an unintended route.
 
 ## Roles
 
@@ -35,9 +36,10 @@ The table records the [pinned setup-pstack defaults](https://github.com/cursor/p
 | [Perf issue](../playbooks/perf-issue.md) step 3 implementation | `perf-issue` | Opus xhigh fast | Astra xhigh | Opus xhigh | Primary reasoning family in each runtime |
 | [Hillclimb](../playbooks/hillclimb.md) per-hypothesis implementation | `hillclimb` | Opus xhigh fast | Astra xhigh | Opus xhigh | Primary reasoning family in each runtime |
 | [Delegated judgment and prose](engineering-rules.md#subagents), including [How](../../how/SKILL.md) | `judgment-prose` | Opus xhigh fast | Astra xhigh | Opus xhigh | Primary reasoning family in each runtime |
-| [Swarm](../workflows/swarm.md) worker default and independent verification | `swarm-workers` | Opus high fast | Astra high | Opus high | Same family as implementation, one rung lower |
+| [Swarm](../workflows/swarm.md) worker default | `swarm-workers` | Opus high fast | Astra high | Opus high | Same family as implementation, one rung lower |
+| [Independent PR verification](pr-verification.md), including Shipping and Autopilot | `pr-verifier` | mstack role | Astra high | Opus high | Separate from Swarm preferences |
 | [Arena](../workflows/arena.md) runners, including [Architect](../workflows/architect.md) when it calls Arena | `arena-runners` | Fable high, Opus high fast, Gemini xhigh | Sol high, Astra high, Terra xhigh | Fable high, Opus high, Sonnet xhigh | Three ordered families. Sonnet takes the Gemini seat in Claude Code. |
-| Arena phase C pool, including Architect's Arena run | `arena-cross-judge-pool` | Opus high fast, Gemini xhigh | Astra high, Terra xhigh | Opus high, Sonnet xhigh | Two ordered candidates. Native eligibility uses family within the same provider. |
+| Arena phase C pool, including Architect's Arena run | `arena-cross-judge-pool` | Opus high fast, Gemini xhigh | Astra high, Terra xhigh | Opus high, Sonnet xhigh | Two ordered candidates. Eligibility accepts a different provider or a different canonical family within the same provider. |
 | [Interrogate](../../interrogate/SKILL.md) reviewers | `interrogate-reviewers` | Fable high, Opus high fast, Gemini xhigh | Sol high, Astra high, Terra xhigh | Fable high, Opus high, Sonnet xhigh | Three ordered families. Sonnet takes the Gemini seat in Claude Code. |
 
 Cursor's Opus fast slug expresses a speed choice. Keep native speed settings as configured. These profiles select model family and reasoning effort.
@@ -50,9 +52,9 @@ Cursor's Opus fast slug expresses a speed choice. Keep native speed settings as 
 
 ## Resolve at delegation
 
-1. Read the current runtime's profile and select the actual stage's role. Use `swarm-workers` for independent verification, including Shipping and Autopilot. Other delegates in a code playbook use that playbook's role unless their stage names a different one. A race may explicitly assign a different model per arm. Without a matching role, inherit the session.
-2. Use a valid saved pair or ordered list verbatim, including explicit inheritance aliases. Resolve defaults only for an unset role, using the saved budget or `large`. This lookup is read-only, including fallback. The resolved settings take precedence over bundled Cursor model, budget and speed instructions.
-3. If a native call rejects a pair, or the runtime cannot apply one of its fields, report the restriction. For a role or panel slot, retry with session inheritance. For a judge, continue with the next eligible entry. Where runtime policy prevents delegation, continue supported local work and report the missing independent check.
+1. Select the actual stage's role. `pr-verifier` owns independent PR verification. A saved `swarm-workers` row only applies to Swarm. Copy that row to `pr-verifier` once if you used it for both purposes.
+2. [Resolve and launch each seat](worker-execution.md) from the invoking runtime's profile. Saved settings and explicit inheritance take precedence over budget defaults. The budget applies only to unset roles and only in the invoking runtime's native adapter.
+3. Confirm the route before starting. Try later routes in that seat only when the user explicitly saved them as fallbacks. Preserve a blocked configuration and report the reason. A race may specify its arms in the request, subject to the same capability checks.
 
 ## Worker kickoff
 
@@ -65,4 +67,4 @@ Cursor's Opus fast slug expresses a speed choice. Keep native speed settings as 
 - The resolved panel fixes the candidate or reviewer count. Launch one delegate per resolved seat in order, including duplicate pairs and inheritance entries. Associate each row with its own candidate or reviewer ID before launching. Keep per-delegate scopes, output isolation and the workflow's own verification. If the native concurrency limit is reached, collect results and free slots before continuing launches in order. Completion order can differ from launch order.
 - When Architect calls Arena, require at least two structurally distinct sketches before synthesis. If its runners converge on one shape or only one sketch is available, ask an existing runner to revise its sketch toward a distinct shape through the runtime's follow-up or resume tool. If that is unavailable, the parent develops the second sketch and reports the loss of an independent perspective. Use the existing runner slots for this step. Interrogate reruns each proposed finding and does not use a cross-judge.
 - Count distinct models using the actual child model identifiers recorded by the runtime. Effort differences, duplicate aliases and inherited slots on the same model can produce independent attempts on one model. When metadata is unavailable, report the launches and say which model differences could not be verified. Apply the same check when another workflow requires its verifier to run on a different model family from the author.
-- After all Arena runners finish, scan the resolved cross-judge pool in order for the first eligible candidate. Cursor requires a different vendor. Codex and Claude Code delegate within their own provider, so these native adapters use a different canonical model family as the eligibility test. Exclude inheritance aliases, the parent's resolved model and models in the same family. Report the same-provider substitution when a judge runs. Session inheritance cannot provide a cross-judge. If the parent model or eligibility cannot be established, or no eligible model runs, record that Phase C was skipped and keep the parent's scoring, synthesis and verification. If the runtime falls back to the parent's model or family during a judge run, discard its verdict and continue with the next eligible entry.
+- After all Arena runners finish, [choose a cross-judge](worker-execution.md#choose-a-cross-judge) from the ordered pool. A different provider qualifies. Within a provider the judge must use a different canonical family. Count only a verdict whose observed model meets the constraint.

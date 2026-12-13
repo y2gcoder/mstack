@@ -1,8 +1,8 @@
 ---
 name: setup-mstack
-description: Show default, saved, inherited, and effective model and effort pairs for mstack roles and panels. Apply a reasoning budget, set or clear individual preferences, and check project verification.
+description: Show and configure model, effort, runtime, and execution adapter for mstack roles and panels. Apply a reasoning budget, set or clear individual preferences, and check project verification.
 disable-model-invocation: true
-argument-hint: "[show | apply recommended [large|medium|small] | set <role> <model> <effort> [<model> <effort> ...] | clear <role>]"
+argument-hint: "[show | apply recommended [large|medium|small] | set <role> <model> <effort> [<model> <effort> ...] | set <role> --seat '<model> <effort> runtime=<id> harness=<id>' | clear <role>]"
 allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 ---
 
@@ -12,20 +12,16 @@ Run this workflow on explicit invocation. Read [model profiles](../mstack/refere
 
 ## Show
 
-With no arguments or with `show`, read the profile and report the active budget and the confirmed native model/effort choices from [available settings](../mstack/references/available-settings.md). Use [Resolve defaults](../mstack/references/model-profiles.md#resolve-defaults) to show the recommendations for all three budgets and the current budget's default for each role. In the roles table distinguish the default, saved custom pairs, explicit inheritance, and the effective setting. Preserve list order and identify the panel seats and the ordered pool for one judge.
+With no arguments or with `show`, use [role-execution.py](../mstack/scripts/role-execution.py) through the [shared execution procedure](../mstack/references/worker-execution.md#resolve-a-role). Run `show` in the current project with the active runtime. Pass confirmed native session evidence and any explicit Rex coordinator block as described there. On a local Orca target, use the installed orchestration skill for target and permission checks. Report other targets as unconfirmed until checked on their execution host.
 
-Label an inherited pair as `current session` unless its values are confirmed. Explain missing pairs or rejected overrides and list confirmed alternatives. For the pool, show the effective candidates and the predicted selection or skip reason if parent eligibility is known. Confirm the actual judge only at delegation.
-
-Keep inspection read-only. Keep unknown keys and their values out of the report. If retired keys occur, add one note with the count of those rows, their keys and the `clear <key>` command. Report malformed rows for current roles. Check **Project verification** below.
+Show the budget, per-budget defaults, saved settings, explicit inheritance and resolved settings. Identify ordered seats and judge candidates. Show each combination's installed, authenticated and target/permission checks where exposed. Label unconfirmed checks and model/effort pairs. `ready` means preflight succeeded for the reported capability. Actual execution is confirmed after launch. Show the reasons for blocked routes and mark active-session values that cannot be observed. Do not create a worker or checkout for inspection. Check **Project verification** below.
 
 ## Update
 
-- `apply recommended [large|medium|small]` applies the budget to every unset role. With no budget argument, offer those three options with their current recommendations and identify the active budget. Ask for the budget and confirm the preview before applying. An explicit budget on the command or explicit acceptance of the displayed budget and choices authorizes the previewed update. If the catalog changes after preview, show the revised choices before saving. Reject an unknown budget. Show any defaults that will inherit or candidates the pool will omit, with the reason and available alternatives.
-- For `apply recommended`, run [update-budget.py](scripts/update-budget.py) with Python 3. Pass the resolved profile path and the selected budget as separate arguments. The script writes the budget with an actual line terminator and preserves every existing role row and its order. If Python is unavailable, use the runtime’s file tools and verify the saved line by parsing the file again. If the command fails, read the error and check the profile before reporting a result. Existing rows from older setup runs count as saved values. Use `clear <role>` to switch a saved role back to the budget's default.
-- `set <role> <model> <effort>` replaces one role. A panel or pool takes one or more complete pairs in the requested order. Reject unknown keys, incomplete pairs and extra pairs for single roles. Validate requested pairs against the current native catalog and delegation tool. Allow `inherit-parent inherit` and `auto inherit` as explicit inheritance. Arena skips these entries when choosing a judge.
-- `clear <role>` removes only rows for that role, including malformed ones. The role immediately resolves through the default budget. Also accept the explicitly retired keys for cleanup. Clearing an absent key needs no write.
-
-For edits through file tools, reread the current profile before editing. Change only the budget line or role rows targeted by the command in one edit. Preserve unrelated lines and avoid a write when there is no change. After a write, read back the profile and show the updated budget or role, its effective setting, and the path. For a budget change or a clear, run [Resolve defaults](../mstack/references/model-profiles.md#resolve-defaults) for the affected roles before reporting the effective settings. After `apply recommended`, check **Project verification** below.
+- `set <role> <model> <effort>` keeps the current runtime and native adapter. For a panel or pool, pass complete pairs in order.
+- To specify routes, pass one quoted `--seat "MODEL EFFORT runtime=ID harness=ID"` per row. Append `fallback=RUNTIME/HARNESS/EFFORT/MODEL` inside the quoted seat for each permitted alternative in order. Offer only pairs confirmed for the selected combination. Both `inherit-parent inherit` and `auto inherit` work for the invoking runtime's native adapter.
+- For `set` and `clear`, run [role-execution.py](../mstack/scripts/role-execution.py) with the same options as `show`. `clear <role>` removes only that role's rows, including malformed rows. A retired role can be cleared. Show the saved path and the updated effective role. For existing profiles, `pr-verifier` now owns independent PR verification. To reuse a former Swarm preference for verification, set the same value once for `pr-verifier`.
+- `apply recommended [large|medium|small]` changes the budget for unset roles. With no budget argument, offer the choices and confirm the preview before saving. An explicit budget authorizes the update. Run [update-budget.py](scripts/update-budget.py) with the resolved profile path and budget. Check the result with `show` and check **Project verification** below.
 
 ## Project verification
 

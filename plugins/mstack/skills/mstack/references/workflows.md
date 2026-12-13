@@ -1,6 +1,6 @@
 # Workflow catalog
 
-Every workflow below runs through `moonpa-mode` when the user names it, such as "run arena on this brief" or "babysit this PR". The public skills also have their own command: `$mstack:<name>` in Codex and `/mstack:<name>` in Claude Code, listed in [mstack help](../../help/SKILL.md). A named workflow has no slash command of its own. Read its file before you run or recommend it, and follow [Run an mstack workflow](run-workflow.md).
+Every workflow below runs through `moonpa-mode` when the user names it, such as "run arena on this brief" or "babysit this PR". The public skills also have their own command: `$mstack:<name>` in Codex and `/mstack:<name>` in Claude Code, listed in [mstack help](../../help/SKILL.md). The catalog links to the workflow that runs through either entry point. Read its file before you run or recommend it, and follow [Run an mstack workflow](run-workflow.md).
 
 | Use it to | Workflow |
 | --- | --- |
@@ -18,6 +18,7 @@ Every workflow below runs through `moonpa-mode` when the user names it, such as 
 | Settle types and module shape before code that crosses a function boundary | [architect](../workflows/architect.md) |
 | Get several attempts at one brief, merged into the best one | [arena](../workflows/arena.md) |
 | Run parallel checks over slices, or race workers | [swarm](../workflows/swarm.md) |
+| Coordinate dependent tasks and independent verification | [orchestrate](../workflows/orchestrate.md) |
 | Have different models review a diff and try to break it | [interrogate](../../interrogate/SKILL.md) |
 | Fix a bug test-first when a cheap local test exists | [tdd](../workflows/tdd.md) |
 | Apply TypeScript rules to `.ts` or `.tsx` work | [typescript-best-practices](../workflows/typescript-best-practices.md) |
@@ -45,7 +46,7 @@ Every workflow below runs through `moonpa-mode` when the user names it, such as 
 Close calls:
 
 - `how` explains what the code does. `why` explains the reasons. `teach` runs one or both and explains the result plainly.
-- `arena` gives every worker the same brief and merges the best parts. `swarm` splits work into slices or a race and returns one report.
+- `arena` gives every worker the same brief and merges the best parts. `swarm` splits work into slices or a race and returns one report. `orchestrate` starts each task when its dependencies are ready and tracks the work through independent verification.
 - `interrogate` reviews the diff. `blast-radius` looks for breakage outside the diff and proves the one fact that makes the change safe.
 - `recall` rebuilds context across recent chats. `ketchup` covers only this chat since the user's last message. Resuming one specific chat or branch is the [Session pickup](../playbooks/session-pickup.md) playbook.
 - `figure-it-out` designs one rigorous run. The [Autonomous run](../playbooks/autonomous-run.md) playbook drives one task to a finish condition.
