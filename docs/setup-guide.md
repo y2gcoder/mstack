@@ -34,7 +34,7 @@ claude plugin update mstack@mstack
 
 ## 2. 위임 모델 설정이 필요하면 프로필 확인
 
-Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack:setup-mstack`을 입력하고 `show`를 실행하세요. 비어 있는 역할은 현재 세션의 모델과 추론 강도를 상속합니다. 프로필은 런타임 설정 디렉터리의 `mstack/models.conf`에 저장되며 플러그인 업데이트 후에도 유지됩니다. [사용자 모델 프로필 명령](../README.md#사용자-모델-프로필)
+Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack:setup-mstack`을 입력하고 `show`를 실행하세요. 비어 있는 역할은 현재 런타임에서 확인한 역할별 기본값을 사용합니다. `clear <role>`로 기본값을 복원하고 `set <role> inherit-parent inherit`로 세션 상속을 지정하세요. 프로필은 런타임 설정 디렉터리의 `mstack/models.conf`에 저장되며 플러그인 업데이트 후에도 유지됩니다. [사용자 모델 프로필 명령](../README.md#사용자-모델-프로필)
 
 ## 3. 대상 저장소에서 적용할 절차 확인
 
