@@ -238,12 +238,14 @@ def rex_paths(_parent, rex_target):
     return dict.fromkeys(("codex", "claude"), route)
 
 
-def orca_paths(_parent, _rex_target):
+def orca_paths(_parent, target):
     executable = orca_executable()
     route = orca_path(executable)
     routes = dict.fromkeys(("codex", "claude"), route)
     if route[0].status != "ready":
         return routes
+    if target and not orca_terminal(executable, target):
+        return dict.fromkeys(routes, (Check("unavailable", "Explicit local Orca target could not be confirmed"), ()))
     for runtime in routes:
         accounts = json_command(executable, "account", "list", "--agent", runtime, "--json")
         if accounts.get("ok") is not True:
@@ -323,20 +325,25 @@ def confirm_rex_caller(target):
     return target
 
 
-def confirm_orca_caller(target):
-    if not target and not os.environ.get("ORCA_AGENT_SESSION_ID"):
-        return None
-    executable = orca_executable()
+def orca_terminal(executable, target):
     args = ("--terminal", target) if target else ()
     result = json_command(executable, "terminal", "show", *args, "--environment", "local", "--json")
     terminal = mapping(mapping(result.get("result")).get("terminal"))
     handle = terminal.get("handle")
-    path = terminal.get("worktreePath")
     if (terminal.get("connected") is True and terminal.get("orphaned") is not True
             and terminal.get("executionHostId") == "local"
-            and isinstance(handle, str) and handle and (not target or handle == target)
-            and isinstance(path, str) and path and Path.cwd().resolve().is_relative_to(Path(path).resolve())):
-        return handle
+            and isinstance(handle, str) and handle and (not target or handle == target)):
+        return terminal
+    return {}
+
+
+def confirm_orca_caller(target):
+    if not target and not os.environ.get("ORCA_AGENT_SESSION_ID"):
+        return None
+    terminal = orca_terminal(orca_executable(), target)
+    path = terminal.get("worktreePath")
+    if isinstance(path, str) and path and Path.cwd().resolve().is_relative_to(Path(path).resolve()):
+        return terminal["handle"]
     return None
 
 

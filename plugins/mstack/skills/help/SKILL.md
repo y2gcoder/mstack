@@ -15,7 +15,7 @@ With no arguments, show the whole table. When asked about a listed command, give
 | Skill | Use it to |
 | --- | --- |
 | [moonpa-mode](../moonpa-mode/SKILL.md) | Pick and run the engineering playbook for a task. |
-| [setup-mstack](../setup-mstack/SKILL.md) | Configure role runtimes, execution adapters, models, and reasoning effort. Check project verification setup. |
+| [setup-mstack](../setup-mstack/SKILL.md) | Choose models and reasoning effort for mstack roles. Check project verification setup. |
 | [setup-project](../setup-project/SKILL.md) | Create, show, or check this repository's project adapter. |
 | [how](../how/SKILL.md) | Understand code flow or where a change belongs. |
 | [in-your-own-words](../in-your-own-words/SKILL.md) | Restate the goal and the problem before starting work. |

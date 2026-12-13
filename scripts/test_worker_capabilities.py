@@ -42,6 +42,16 @@ class DiscoveryTest(unittest.TestCase):
             ):
                 self.assertEqual(capabilities.current_execution(available, ("orca", handle))["adapter"], expected)
 
+    def test_unreachable_explicit_orca_target_blocks_a_ready_local_route(self):
+        active_route = (capabilities.Check("ready", "local Orca is ready"), capabilities.FEATURES)
+        with (
+            patch.object(capabilities, "orca_path", return_value=active_route),
+            patch.object(capabilities, "json_command", return_value={}),
+        ):
+            paths = capabilities.orca_paths("codex", "missing-terminal")
+        self.assertEqual(paths["codex"][0].status, "unavailable")
+        self.assertEqual(paths["claude"][0].status, "unavailable")
+
     def test_signed_out_runtime_cannot_use_reachable_rex_path(self):
         def run(*args, **kwargs):
             if args[:3] == ("claude", "auth", "status"):
