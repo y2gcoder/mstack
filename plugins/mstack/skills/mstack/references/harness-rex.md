@@ -54,3 +54,7 @@ worker's report describes the current assignment and inspect the changes before
 accepting them. After sending another instruction or answering a question,
 confirm the previous status has cleared before awaiting a new result. A worker
 that exits or a lost event stream requires a state check.
+
+## Identify the caller
+
+Use the installed Rex guide's pane-identification procedure. When the active session independently confirms which block owns the request, pass its full ID as `--caller rex`. The resolver checks the block and returns it as the launch target. A separately named explicit block can be checked with `--target rex FULL_BLOCK` for an override. In a shared server where the caller is unknown, leave the caller target unset. Do not infer it from `REX_BLOCK`, `rex whoami`, the focused pane, or a matching working directory.

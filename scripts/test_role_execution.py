@@ -33,6 +33,31 @@ class RoleExecutionTest(unittest.TestCase):
         budget, _, saved, issues, _ = roles.read_profile(profile, "codex")
         return roles.resolve_role(role, "codex", budget, saved, issues, self.capabilities, set(), **options)
 
+    def test_models_from_both_runtimes_use_the_same_confirmed_session(self):
+        self.capabilities["codex", "rex"] = available(model("gpt-6.2-sol", "sol", "openai", "high"))
+        profile = "arena-runners opus high\narena-runners gpt-6.2-sol high"
+        seats = self.resolve("arena-runners", profile, execution="rex")
+        self.assertEqual(
+            [(seat["selected"]["route"]["runtime"], seat["selected"]["route"]["harness"]) for seat in seats],
+            [("claude", "rex"), ("codex", "rex")],
+        )
+        blocked, _ = self.resolve("arena-runners", profile)
+        self.assertIsNone(blocked["selected"])
+        self.assertEqual(blocked["attempts"][0]["route"]["runtime"], "claude")
+
+    def test_unset_role_uses_confirmed_caller_and_saved_inheritance_can_override_it(self):
+        self.capabilities["codex", "rex"] = available(model("astra", "astra", "openai", "high"))
+        [default] = self.resolve("pr-verifier", execution="rex")
+        self.assertEqual(default["selected"]["route"]["harness"], "rex")
+        [inherited] = self.resolve("pr-verifier", "pr-verifier auto inherit", execution="rex")
+        self.assertEqual(inherited["selected"]["route"]["harness"], "native")
+
+    def test_model_can_be_saved_without_an_available_current_launch_path(self):
+        preference = roles.parse_seat(["opus", "high"], "codex").primary
+        route = roles.bind(preference, "codex", "native", self.capabilities)
+        self.assertTrue(roles.configured_pair(route, self.capabilities))
+        self.assertEqual(roles.check(route, self.capabilities, set())["status"], "unavailable")
+
     def test_budget_saved_and_explicit_inheritance(self):
         for budget, expected in [("large", "high"), ("medium", "high"), ("small", "medium")]:
             [seat] = self.resolve("feature-refactoring", f"# budget: {budget}")

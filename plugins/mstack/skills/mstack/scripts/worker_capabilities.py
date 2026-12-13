@@ -148,6 +148,23 @@ RUNTIMES = {
 }
 
 
+
+def catalog_runtime(model, parent, capabilities):
+    owners = {
+        runtime for (runtime, _), capability in capabilities.items()
+        if any(model in (entry["model"], entry["canonical"]) for entry in capability["models"])
+    }
+    if len(owners) > 1:
+        raise ValueError(f"{model} matches multiple runtimes; use a canonical model ID")
+    if owners:
+        return owners.pop()
+    if model.startswith("claude-") or model in {"opus", "sonnet", "haiku", "fable"}:
+        return "claude"
+    if model.startswith("gpt-"):
+        return "codex"
+    return parent
+
+
 def rex_path(rex_target):
     if not which("rex"):
         return Check("unavailable", "Rex is not installed"), ()
@@ -245,7 +262,12 @@ def native_paths(parent, _rex_target):
     return {parent: (Check("unconfirmed", "Check the active native delegation tool, permissions, and model overrides"), ())}
 
 
-HARNESSES = {"native": native_paths, "rex": rex_paths, "orca": orca_paths}
+HARNESSES = {
+    "native": (native_paths, None),
+    "rex": (rex_paths, "harness-rex.md"),
+    "orca": (orca_paths, "harness-orca.md"),
+}
+NATIVE_REFERENCES = {"codex": "codex.md", "claude": "claude-code.md"}
 
 
 def native_catalog(runtime, models, parent_model):
@@ -261,8 +283,9 @@ def native_catalog(runtime, models, parent_model):
     ]
 
 
-def discover(parent, rex_target=None, *, parent_model=None):
+def discover(parent, rex_target=None, *, parent_model=None, targets=None):
     """Inspect local runtimes and registered worker paths without starting workers."""
+    targets = {"rex": rex_target, **(targets or {})}
     catalogs = {}
     for runtime, (executable, probe) in RUNTIMES.items():
         if which(executable):
@@ -271,8 +294,8 @@ def discover(parent, rex_target=None, *, parent_model=None):
             catalogs[runtime] = Check("unavailable", f"{executable} CLI is not installed"), []
 
     results = {}
-    for harness, probe in HARNESSES.items():
-        paths = probe(parent, rex_target)
+    for harness, (probe, reference) in HARNESSES.items():
+        paths = probe(parent, targets.get(harness))
         for runtime, (catalog, models) in catalogs.items():
             route, features = paths.get(runtime, (
                 Check("unavailable", "Native delegation uses the current runtime" if harness == "native"
@@ -287,9 +310,46 @@ def discover(parent, rex_target=None, *, parent_model=None):
             options = native_catalog(runtime, models, parent_model) if harness == "native" and runtime == parent else models
             results[runtime, harness] = {
                 "status": status,
+                "adapter_reference": reference or NATIVE_REFERENCES.get(runtime),
                 "reason": f"{catalog.reason}. {route.reason}.",
                 "models": options,
                 "features": list(features),
                 "checks": {"runtime": catalog.report(), "execution": route.report()},
             }
     return results
+
+
+def confirm_rex_caller(target):
+    return target
+
+
+def confirm_orca_caller(target):
+    if not target and not os.environ.get("ORCA_AGENT_SESSION_ID"):
+        return None
+    executable = orca_executable()
+    args = ("--terminal", target) if target else ()
+    result = json_command(executable, "terminal", "show", *args, "--environment", "local", "--json")
+    terminal = mapping(mapping(result.get("result")).get("terminal"))
+    handle = terminal.get("handle")
+    path = terminal.get("worktreePath")
+    if (terminal.get("connected") is True and terminal.get("orphaned") is not True
+            and terminal.get("executionHostId") == "local"
+            and isinstance(handle, str) and handle and (not target or handle == target)
+            and isinstance(path, str) and path and Path.cwd().resolve().is_relative_to(Path(path).resolve())):
+        return handle
+    return None
+
+
+CALLER_PROBES = {"rex": confirm_rex_caller, "orca": confirm_orca_caller}
+
+
+def current_execution(capabilities, caller=None):
+    """Select a caller's execution adapter using confirmed session context."""
+    candidates = [caller] if caller else [(adapter, None) for adapter in CALLER_PROBES]
+    for adapter, target in candidates:
+        probe = CALLER_PROBES.get(adapter)
+        ready = any(data["checks"]["execution"]["status"] == "ready"
+                    for (_, name), data in capabilities.items() if name == adapter)
+        if probe and ready and (verified := probe(target)):
+            return {"adapter": adapter, "target": verified, "reason": "verified caller session"}
+    return {"adapter": "native", "target": None, "reason": "no confirmed external caller session"}

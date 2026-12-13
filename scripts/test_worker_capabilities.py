@@ -24,6 +24,24 @@ def model(alias, canonical, *efforts):
 
 
 class DiscoveryTest(unittest.TestCase):
+    def test_available_rex_route_does_not_establish_caller_identity(self):
+        available = {("codex", "rex"): {"checks": {"execution": {"status": "ready"}}}}
+        with patch.dict(capabilities.os.environ, {"REX_BLOCK": REX_BLOCK}, clear=True):
+            self.assertEqual(capabilities.current_execution(available)["adapter"], "native")
+            self.assertEqual(capabilities.current_execution(available, ("rex", REX_BLOCK))["target"], REX_BLOCK)
+
+    def test_orca_caller_evidence_must_match_current_workspace(self):
+        available = {("codex", "orca"): {"checks": {"execution": {"status": "ready"}}}}
+        here = Path.cwd()
+        handle = "term-caller"
+        for path, expected in [(here, "orca"), (here / "other", "native")]:
+            terminal = {"connected": True, "executionHostId": "local", "worktreePath": str(path), "handle": handle}
+            with (
+                patch.dict(capabilities.os.environ, {}, clear=True),
+                patch.object(capabilities, "json_command", return_value={"result": {"terminal": terminal}}),
+            ):
+                self.assertEqual(capabilities.current_execution(available, ("orca", handle))["adapter"], expected)
+
     def test_signed_out_runtime_cannot_use_reachable_rex_path(self):
         def run(*args, **kwargs):
             if args[:3] == ("claude", "auth", "status"):

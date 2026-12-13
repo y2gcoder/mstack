@@ -1,14 +1,14 @@
 """Resolve mstack roles and inspect or update the invoking runtime's profile."""
 
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 import os
 from pathlib import Path
 import re
 
 from model_profile_file import file_state, rewrite_profile
-from worker_capabilities import discover
+from worker_capabilities import catalog_runtime, current_execution, discover
 
 
 LADDER = ("xhigh", "high", "medium", "low")
@@ -41,8 +41,8 @@ CONFIG = {"codex": ("CODEX_HOME", ".codex"), "claude": ("CLAUDE_CONFIG_DIR", ".c
 
 @dataclass(frozen=True)
 class Route:
-    runtime: str
-    harness: str
+    runtime: str | None
+    harness: str | None
     model: str
     effort: str
 
@@ -54,12 +54,12 @@ class Seat:
 
 
 def parse_route(runtime, harness, model, effort, parent):
-    if not all(IDENTIFIER.fullmatch(value) for value in (runtime, harness, effort)):
+    if not all(IDENTIFIER.fullmatch(value) for value in (runtime, harness, effort) if value is not None):
         raise ValueError("invalid runtime, harness, or effort identifier")
     if not MODEL.fullmatch(model):
         raise ValueError("invalid model identifier")
     if model in INHERIT or effort == "inherit":
-        if model not in INHERIT or effort != "inherit" or (runtime, harness) != (parent, "native"):
+        if model not in INHERIT or effort != "inherit" or (runtime not in (None, parent) or harness not in (None, "native")):
             raise ValueError("inheritance requires the current runtime and native delegation")
     return Route(runtime, harness, model, effort)
 
@@ -68,7 +68,7 @@ def parse_seat(fields, parent):
     if len(fields) < 2:
         raise ValueError("expected model and effort")
     model, effort, *options = fields
-    settings = {"runtime": parent, "harness": "native"}
+    settings = {"runtime": None, "harness": None}
     seen = set()
     fallbacks = []
     for option in options:
@@ -126,8 +126,8 @@ def read_profile(contents, parent):
     return budget, budget_valid, rows, issues, retired
 
 
-def default_seats(role, parent, budget, capabilities):
-    models = capabilities.get((parent, "native"), {}).get("models", ())
+def default_seats(role, parent, budget, capabilities, execution):
+    models = capabilities.get((parent, execution), {}).get("models", ())
     for family_index, effort in DEFAULTS[role]:
         family = FAMILIES[parent][family_index]
         rung = min(LADDER.index(effort) + BUDGETS.index(budget), len(LADDER) - 1)
@@ -135,11 +135,27 @@ def default_seats(role, parent, budget, capabilities):
             match = next((entry for entry in models
                           if entry["family"] == family and level in entry["efforts"]), None)
             if match:
-                yield Seat(Route(parent, "native", match["model"], level)), None
+                yield Seat(Route(parent, execution, match["model"], level)), None
                 break
         else:
             route = Route(parent, "native", "inherit-parent", "inherit")
-            yield Seat(route), f"no confirmed native {family} pair at or below {LADDER[rung]}"
+            yield Seat(route), f"no confirmed {family} pair at or below {LADDER[rung]} on {execution}"
+
+
+def bind(route, parent, execution, capabilities):
+    if route.model in INHERIT:
+        return replace(route, runtime=parent, harness="native")
+    runtime = route.runtime or catalog_runtime(route.model, parent, capabilities)
+    return replace(route, runtime=runtime, harness=route.harness or execution)
+
+
+def configured_pair(route, capabilities):
+    return any(
+        entry["model"] == route.model or entry["canonical"] == route.model
+        for (runtime, _), capability in capabilities.items()
+        if runtime == route.runtime
+        for entry in capability["models"] if route.effort in entry["efforts"]
+    )
 
 
 def check(route, capabilities, required):
@@ -152,14 +168,18 @@ def check(route, capabilities, required):
     if missing:
         return {"status": "unavailable", "reason": f"unconfirmed capabilities: {', '.join(missing)}"}
     if route.model in INHERIT:
-        return {"status": "ready", "resolved": None}
+        return {"status": "ready", "resolved": None, "adapter_reference": capability.get("adapter_reference")}
     models = [entry for entry in capability["models"] if route.effort in entry["efforts"]]
     model = next((entry for entry in models if route.model == entry["model"]), None)
     if model is None and route.harness == "native":
         model = next((entry for entry in models if route.model == entry["canonical"]), None)
     if model is None:
         return {"status": "unconfirmed", "reason": "model and effort pair is unconfirmed for this route"}
-    result = {"status": "ready", "resolved": {key: model[key] for key in ("canonical", "family", "provider")}}
+    result = {
+        "status": "ready",
+        "adapter_reference": capability.get("adapter_reference"),
+        "resolved": {key: model[key] for key in ("canonical", "family", "provider")},
+    }
     if model["model"] != route.model:
         result["launch_model"] = model["model"]
     return result
@@ -179,16 +199,21 @@ def judge_eligibility(candidate, parent_model):
     return None
 
 
-def resolve_role(role, parent, budget, rows, issues, capabilities, required, parent_model=None):
+def resolve_role(role, parent, budget, rows, issues, capabilities, required, parent_model=None, execution="native"):
     if role in rows and rows[role] is None:
         return []
     saved = rows.get(role) if role not in issues else None
-    seats = ((seat, None) for seat in saved) if saved else default_seats(role, parent, budget, capabilities)
+    seats = ((seat, None) for seat in saved) if saved else default_seats(role, parent, budget, capabilities, execution)
     result = []
     for position, (seat, note) in enumerate(seats, 1):
         attempts = []
         selected = None
-        for route in (seat.primary, *seat.fallbacks):
+        for preference in (seat.primary, *seat.fallbacks):
+            try:
+                route = bind(preference, parent, execution, capabilities)
+            except ValueError as error:
+                attempts.append({"route": asdict(preference), "status": "unconfirmed", "reason": str(error)})
+                continue
             status = check(route, capabilities, required)
             attempt = {"route": asdict(route), **status}
             if "launch_model" in status:
@@ -258,7 +283,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--parent", required=True, choices=CONFIG)
     parser.add_argument("--profile", type=Path)
-    parser.add_argument("--rex-target", help="explicit full Rex coordinator block ID")
+    parser.add_argument("--rex-target", help="explicit full Rex coordinator block ID for an override")
+    parser.add_argument("--caller", nargs=2, metavar=("ADAPTER", "TARGET"),
+                        help="coordinator identity confirmed by the active session")
+    parser.add_argument("--target", nargs=2, action="append", metavar=("ADAPTER", "TARGET"),
+                        help="explicit target for a route override")
     parser.add_argument("--native-evidence", type=Path, help="confirmed model rows for the current native session")
     parser.add_argument("--native-isolation", action="store_true", help="confirmed access to a separate checkout")
     parser.add_argument("--parent-model", nargs=3, metavar=("CANONICAL", "FAMILY", "PROVIDER"))
@@ -281,10 +310,19 @@ def main():
         original, _ = file_state(profile)
         budget, budget_valid, rows, issues, retired = read_profile((original or b"").decode(), args.parent)
         canonical = args.parent_model[0] if args.parent_model else None
-        capabilities = discover(args.parent, args.rex_target, parent_model=canonical)
+        targets = dict(args.target or ())
+        if args.rex_target:
+            targets.setdefault("rex", args.rex_target)
+        if args.caller:
+            adapter, target = args.caller
+            if targets.setdefault(adapter, target) != target:
+                raise ValueError("the caller and explicit target must agree for the same adapter")
+        capabilities = discover(args.parent, parent_model=canonical, targets=targets)
+        execution = current_execution(capabilities, args.caller)
         if args.native_evidence:
             native = native_capability(json.loads(args.native_evidence.read_text()), args.native_isolation)
             detected = capabilities.get((args.parent, "native"), {})
+            native["adapter_reference"] = detected.get("adapter_reference")
             native["checks"] = {
                 **detected.get("checks", {}),
                 "execution": {"status": "ready", "reason": native["reason"]},
@@ -304,15 +342,21 @@ def main():
                     raise ValueError("invalid number of seats for role")
                 for values in fields:
                     seat = parse_seat(values, args.parent)
-                    for route in (seat.primary, *seat.fallbacks):
-                        status = check(route, capabilities, set())
-                        explicit_inheritance = route.model in INHERIT
-                        if status["status"] != "ready" and not explicit_inheritance:
-                            raise ValueError(f"{route.runtime}/{route.harness} {route.model} {route.effort}: {status['reason']}")
+                    for preference in (seat.primary, *seat.fallbacks):
+                        route = bind(preference, args.parent, execution["adapter"], capabilities)
+                        if route.model in INHERIT:
+                            continue
+                        if preference.harness:
+                            status = check(route, capabilities, set())
+                            if status["status"] != "ready":
+                                raise ValueError(f"{route.runtime}/{route.harness} {route.model} {route.effort}: {status['reason']}")
+                        elif not configured_pair(route, capabilities):
+                            raise ValueError(f"{route.model} {route.effort}: model and effort pair is unconfirmed")
             changed = update_rows(profile, args.role, fields)
             updated = (file_state(profile)[0] or b"").decode()
             budget, budget_valid, rows, issues, retired = read_profile(updated, args.parent)
-        output = {"profile": str(profile), "budget": budget, "budget_valid": budget_valid}
+        output = {"profile": str(profile), "budget": budget, "budget_valid": budget_valid,
+                  "execution": execution, "targets": targets}
         if changed is not None:
             output["changed"] = changed
         roles = [args.role] if hasattr(args, "role") and args.role in DEFAULTS else list(DEFAULTS)
@@ -321,7 +365,7 @@ def main():
         output["roles"] = {
             role: {
                 "issues": issues.get(role, []),
-                "seats": resolve_role(role, args.parent, budget, rows, issues, capabilities, required, parent_model),
+                "seats": resolve_role(role, args.parent, budget, rows, issues, capabilities, required, parent_model, execution["adapter"]),
             }
             for role in roles
         }
@@ -333,7 +377,7 @@ def main():
             ]
             for role in roles:
                 output["roles"][role]["defaults"] = {
-                    budget_name: resolve_role(role, args.parent, budget_name, {}, {}, capabilities, required, parent_model)
+                    budget_name: resolve_role(role, args.parent, budget_name, {}, {}, capabilities, required, parent_model, execution["adapter"])
                     for budget_name in BUDGETS
                 }
         print(json.dumps(output, ensure_ascii=False, indent=2))

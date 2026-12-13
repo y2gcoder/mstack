@@ -11,14 +11,13 @@ Use the runtime's environment to resolve the path before opening the file. In Co
 
 If you cannot establish the path, report that the profile is unavailable. Before editing, ask for the runtime's config directory if it is still unknown.
 
-A missing file is an empty profile. An optional `# budget: large`, `# budget: medium`, or `# budget: small` line controls defaults. Other comment lines are ignored. With no budget line, use `large`. Report duplicate or invalid budget lines, and use `large` until explicitly reset. Each role row starts with `role model effort`. Optional `runtime=ID` and `harness=ID` select the route for that row. Repeat `fallback=runtime/harness/effort/model` to permit alternatives in order. Omitted runtime and harness mean the invoking runtime and native delegation. Single-value roles take one row. A panel or pool takes one row per pair, in file order. Repeated pairs in a list are valid. For example:
+A missing file is an empty profile. An optional `# budget: large`, `# budget: medium`, or `# budget: small` line controls defaults. Other comment lines are ignored. With no budget line, use `large`. Report duplicate or invalid budget lines, and use `large` until explicitly reset. Each role row starts with `role model effort`. A model identifies its runtime through the catalog. For each workflow, use the execution adapter of the verified caller session. Existing rows with explicit `runtime=ID`, `harness=ID`, or ordered `fallback=runtime/harness/effort/model` retain those overrides. Single-value roles take one row. A panel or pool takes one row per pair, in file order. Repeated pairs in a list are valid. For example:
 
 ```text
 judgment-prose opus high
-arena-runners opus high
+arena-runners claude-opus-5-5 high
+arena-runners gpt-6.2-sol high
 arena-runners inherit-parent inherit
-arena-runners sonnet medium
-arena-runners gpt-6.3-astra high runtime=codex harness=rex fallback=codex/orca/high/gpt-6.3-astra
 ```
 
 `inherit-parent inherit` and `auto inherit` both explicitly use the session's native inheritance path for that slot. The aliases require `inherit` for effort and the invoking runtime's native adapter. Read profiles as data. Ignore unrecognized keys, including the retired `how-explorer`, `how-explainer`, `hardest-tasks`, and `architect-runners`. [setup-mstack](../../setup-mstack/SKILL.md) can clear them. Report a malformed row or multiple rows for a single-value key when using that role. Treat malformed legacy model/effort rows as unset. When the role contains route options, block the affected role until the profile is corrected. A parsing error applies to the whole role so a partial edit cannot change the panel size or select an unintended route.
@@ -47,13 +46,13 @@ Cursor's Opus fast slug expresses a speed choice. Keep native speed settings as 
 ## Resolve defaults
 
 1. Use the budget ladder `xhigh > high > medium > low` separately for each target in the table. `large` keeps the target, `medium` lowers it one rung, and `small` lowers it two, stopping at `low`. Start each calculation at the table’s original target. Apply availability after choosing the budget’s target. For a model supporting `high`, `medium` and `low`, an original `xhigh` target yields `high`, `high`, `medium` for the three budgets.
-2. Before the first default lookup in a session, obtain model-specific effort levels using the runtime's catalog check in [available settings](available-settings.md). Reuse that result while the session's settings stay the same. The target table and separate tool enums alone cannot verify a pair. For each target family, intersect the catalog with the active native delegate's supported model and effort combinations. Use the highest confirmed effort in the family at or below the adjusted target. For ties, use catalog order. When only a family alias is accepted, check the effort support of the model that alias resolves to. An option supported only in the parent picker cannot confirm a child pair.
-3. If no pair qualifies, record the family, target and reason. A single role or panel seat then inherits the session in its original position. Omit an unavailable entry from the cross-judge pool. Setup presents confirmed alternatives and the inheritance aliases as choices. Availability or permission limits never trigger a different runtime or an external harness automatically.
+2. Before the first default lookup in a session, obtain model-specific effort levels using the runtime's catalog check in [available settings](available-settings.md). Reuse that result while the session's settings stay the same. The target table and separate tool enums alone cannot verify a pair. For each target family, intersect the catalog with the selected adapter's supported model and effort combinations. Use the highest confirmed effort in the family at or below the adjusted target. For ties, use catalog order. When only a family alias is accepted, check the effort support of the model that alias resolves to. An option supported only in the parent picker cannot confirm a child pair.
+3. If no pair qualifies, record the family, target and reason. A single role or panel seat then inherits the session in its original position. Omit an unavailable entry from the cross-judge pool. Setup presents confirmed alternatives and the inheritance aliases as choices. If the caller is verified, the default uses that one execution adapter. A model from another runtime cannot use current-session delegation.
 
 ## Resolve at delegation
 
 1. Select the actual stage's role. `pr-verifier` owns independent PR verification. A saved `swarm-workers` row only applies to Swarm. Copy that row to `pr-verifier` once if you used it for both purposes.
-2. [Resolve and launch each seat](worker-execution.md) from the invoking runtime's profile. Saved settings and explicit inheritance take precedence over budget defaults. The budget applies only to unset roles and only in the invoking runtime's native adapter.
+2. [Resolve and launch each seat](worker-execution.md) from the invoking runtime's profile. Saved settings and explicit inheritance take precedence over budget defaults. The budget applies only to unset roles. It uses the invoking runtime's role families and the verified caller's execution capabilities.
 3. Confirm the route before starting. Try later routes in that seat only when the user explicitly saved them as fallbacks. Preserve a blocked configuration and report the reason. A race may specify its arms in the request, subject to the same capability checks.
 
 ## Worker kickoff
