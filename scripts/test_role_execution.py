@@ -72,6 +72,16 @@ class RoleExecutionTest(unittest.TestCase):
         self.assertIsNone(same_family["selected"])
         self.assertEqual(different_provider["selected"]["route"]["model"], "opus")
 
+    def test_saved_canonical_model_can_use_a_confirmed_native_alias(self):
+        alias = {**model("opus", "opus", "anthropic", "high"), "canonical": "claude-opus-5-5"}
+        self.capabilities["claude", "native"] = available(alias)
+        profile = "pr-verifier claude-opus-5-5 high"
+        budget, _, saved, issues, _ = roles.read_profile(profile, "claude")
+        [seat] = roles.resolve_role("pr-verifier", "claude", budget, saved, issues, self.capabilities, set())
+        self.assertEqual(seat["requested"]["model"], "claude-opus-5-5")
+        self.assertEqual(seat["selected"]["route"]["model"], "opus")
+        self.assertEqual(seat["selected"]["resolved"]["canonical"], "claude-opus-5-5")
+
     def test_registry_extension_has_no_role_specific_branches(self):
         self.capabilities["example", "remote"] = available(model("example-v2", "example", "example", "high"))
         profile = "judgment-prose example-v2 high runtime=example harness=remote"

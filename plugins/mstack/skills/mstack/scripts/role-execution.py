@@ -153,10 +153,16 @@ def check(route, capabilities, required):
         return {"status": "unavailable", "reason": f"unconfirmed capabilities: {', '.join(missing)}"}
     if route.model in INHERIT:
         return {"status": "ready", "resolved": None}
-    model = next((entry for entry in capability["models"] if route.model == entry["model"]), None)
-    if not model or route.effort not in model["efforts"]:
+    models = [entry for entry in capability["models"] if route.effort in entry["efforts"]]
+    model = next((entry for entry in models if route.model == entry["model"]), None)
+    if model is None and route.harness == "native":
+        model = next((entry for entry in models if route.model == entry["canonical"]), None)
+    if model is None:
         return {"status": "unconfirmed", "reason": "model and effort pair is unconfirmed for this route"}
-    return {"status": "ready", "resolved": {key: model[key] for key in ("canonical", "family", "provider")}}
+    result = {"status": "ready", "resolved": {key: model[key] for key in ("canonical", "family", "provider")}}
+    if model["model"] != route.model:
+        result["launch_model"] = model["model"]
+    return result
 
 
 def judge_eligibility(candidate, parent_model):
@@ -183,7 +189,11 @@ def resolve_role(role, parent, budget, rows, issues, capabilities, required, par
         attempts = []
         selected = None
         for route in (seat.primary, *seat.fallbacks):
-            attempt = {"route": asdict(route), **check(route, capabilities, required)}
+            status = check(route, capabilities, required)
+            attempt = {"route": asdict(route), **status}
+            if "launch_model" in status:
+                attempt["requested"] = asdict(route)
+                attempt["route"]["model"] = attempt.pop("launch_model")
             if attempt["status"] == "ready" and role == POOL:
                 if reason := judge_eligibility(attempt["resolved"], parent_model):
                     attempt.update(status="ineligible", reason=reason)
