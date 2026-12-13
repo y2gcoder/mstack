@@ -10,9 +10,13 @@ mstack 스킬은 모두 직접 호출해서 쓴다. 코드 조사, 버그 수정
 
 ## 사용자 모델 프로필
 
-위임 모델과 추론 강도를 확인하려면 Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack:setup-mstack`을 입력한다. `show`에서 역할과 현재 도구가 지원하는 모델·추론 조합을 확인한다. 지원되는 역할 설정이 하나도 없으면 역할과 패널별 추천, 프로젝트의 실제 사용 경로와 형식 검증 설정을 함께 확인한다. `apply recommended`로 비어 있는 역할에 추천을 한 번에 저장한다. 낮은 추론 강도를 원하면 `apply recommended medium` 또는 `apply recommended small`을 사용한다. `set <role> <model> <effort>`로 세부 역할을 설정한다. 역할이나 패널 설정을 `clear <role>`로 지우면 현재 세션의 모델과 추론 강도를 상속한다.
+위임 모델과 추론 강도를 확인하려면 Codex에서 `$mstack:setup-mstack`을 선택하거나 Claude Code에서 `/mstack:setup-mstack`을 입력한다. `show`는 역할별 기본값, 저장한 값, 명시적 상속, 실제 적용값과 현재 런타임에서 선택할 수 있는 모델·추론 조합을 보여 준다. 프로필이 없어도 `large` 기준 기본값이 적용된다. 조회와 기본값 사용은 프로필을 쓰지 않는다.
 
-`arena-runners`, `interrogate-reviewers`는 입력한 모델·추론 쌍 순서대로 한 명씩 위임한다. `arena-cross-judge-pool`은 같은 입력 형식으로 후보를 저장하고, 부모와 다른 모델 계열에서 판정자 한 명을 선택한다. 풀을 비워 두거나 적격 판정자를 찾지 못하면 교차 판정을 건너뛴다. Claude Code에서 두 후보를 설정하는 예는 `set arena-runners opus high sonnet medium`이다. `inherit-parent inherit` 쌍을 넣으면 그 후보가 세션 설정을 상속한다. [전체 역할 매핑과 상속 규칙](plugins/mstack/skills/mstack/references/model-profiles.md)에 런타임별 프로필 경로와 제약을 정리했다. 프로필은 플러그인 업데이트 후에도 유지된다.
+`apply recommended`는 예산을 선택하고 확인하는 흐름을 연다. `apply recommended medium`처럼 명령에 예산을 지정할 수도 있다. 선택지는 `large`, `medium`, `small`이다. `large`는 역할과 좌석의 목표 강도를 유지한다. `medium`과 `small`은 목표를 한 단계와 두 단계 낮춘다. 지원되지 않는 목표는 같은 모델 계열에서 목표 이하로 지원되는 가장 높은 강도를 사용한다. 예산 변경은 비어 있는 역할에 적용되며 기존에 저장한 모델, 추론 강도, 목록 순서와 명시적 상속을 보존한다.
+
+`set <role> <model> <effort>`는 역할을 지정한다. Claude Code에서 패널 두 좌석을 설정하려면 `set arena-runners opus high sonnet medium`을 쓴다. `arena-runners`와 `interrogate-reviewers`는 기본값이나 프로필에 정해진 순서로 한 좌석씩 위임한다. 기본 패널은 세 좌석이며 지원되는 조합이 없는 좌석은 사유를 표시하고 세션을 상속한다. Arena는 기본 또는 저장된 교차 판정 후보에서 부모와 다른 모델 계열의 첫 적격 후보를 고른다. 두 런타임의 기본 위임은 같은 공급자 안에서 이루어진다. 판정할 수 있는 후보가 없으면 사유를 표시하고 교차 판정을 건너뛴다.
+
+업데이트 후 빈 역할과 `clear <role>`은 역할별 기본값을 적용한다. 계속 세션을 따르려면 `set <role> inherit-parent inherit` 또는 `set <role> auto inherit`을 사용한다. 두 쌍 모두 패널의 각 좌석에 쓸 수 있다. 기존 프로필은 업데이트 뒤에도 유지된다. [전체 역할 매핑과 프로필 형식](plugins/mstack/skills/mstack/references/model-profiles.md)
 
 ## 스킬과 프롬프트 평가
 

@@ -8,7 +8,7 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Pick the runners from the `arena-runners` panel in [model profiles](../references/model-profiles.md#panels-and-cross-judging), which fixes the count and the model of each seat. With the panel unset, start from two runners on session inheritance. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive.
+3. Pick the runners from the `arena-runners` panel in [model profiles](../references/model-profiles.md#panels-and-cross-judging), which fixes the count and the model of each seat. Use the resolved seat order and report any inherited fallback. The panel applies to standalone Arena and runs inside Architect.
 4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the [separate-before-serializing-shared-state](../principles/separate-before-serializing-shared-state.md) principle.
 
 ## Phase B: Fan out
