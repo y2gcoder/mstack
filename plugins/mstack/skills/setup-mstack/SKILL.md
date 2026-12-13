@@ -25,7 +25,7 @@ Keep inspection read-only. Keep unknown keys and their values out of the report.
 - `set <role> <model> <effort>` replaces one role. A panel or pool takes one or more complete pairs in the requested order. Reject unknown keys, incomplete pairs and extra pairs for single roles. Validate requested pairs against the current native catalog and delegation tool. Allow `inherit-parent inherit` and `auto inherit` as explicit inheritance. Arena skips these entries when choosing a judge.
 - `clear <role>` removes only rows for that role, including malformed ones. The role immediately resolves through the default budget. Also accept the explicitly retired keys for cleanup. Clearing an absent key needs no write.
 
-Reread the current profile before editing. Change only the budget lines or rows targeted by the command in one edit. Preserve unrelated lines and avoid a write when there is no change. After a write, read back the profile and show the updated budget or role, its effective setting, and the path. After `apply recommended`, check **Project verification** below.
+Reread the current profile before editing. Change only the budget lines or rows targeted by the command in one edit. Preserve unrelated lines and avoid a write when there is no change. After a write, read back the profile and show the updated budget or role, its effective setting, and the path. For a budget change or a clear, run [Resolve defaults](../mstack/references/model-profiles.md#resolve-defaults) for the affected roles before reporting the effective settings. After `apply recommended`, check **Project verification** below.
 
 ## Project verification
 

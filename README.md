@@ -14,7 +14,7 @@ mstack 스킬은 모두 직접 호출해서 쓴다. 코드 조사, 버그 수정
 
 `apply recommended`는 예산을 선택하고 확인하는 흐름을 연다. `apply recommended medium`처럼 명령에 예산을 지정할 수도 있다. 선택지는 `large`, `medium`, `small`이다. `large`는 역할과 좌석의 목표 강도를 유지한다. `medium`과 `small`은 목표를 한 단계와 두 단계 낮춘다. 지원되지 않는 목표는 같은 모델 계열에서 목표 이하로 지원되는 가장 높은 강도를 사용한다. 예산 변경은 비어 있는 역할에 적용되며 기존에 저장한 모델, 추론 강도, 목록 순서와 명시적 상속을 보존한다.
 
-`set <role> <model> <effort>`는 역할을 지정한다. Claude Code에서 패널 두 좌석을 설정하려면 `set arena-runners opus high sonnet medium`을 쓴다. `arena-runners`와 `interrogate-reviewers`는 해결된 순서로 한 좌석씩 위임한다. 기본 패널은 세 좌석이며 지원되는 조합이 없는 좌석은 사유를 표시하고 세션을 상속한다. Arena는 기본 또는 저장된 교차 판정 후보에서 부모와 다른 모델 계열의 첫 적격 후보를 고른다. 두 런타임의 기본 위임은 같은 공급자 안에서 이루어진다. 판정할 수 있는 후보가 없으면 사유를 표시하고 교차 판정을 건너뛴다.
+`set <role> <model> <effort>`는 역할을 지정한다. Claude Code에서 패널 두 좌석을 설정하려면 `set arena-runners opus high sonnet medium`을 쓴다. `arena-runners`와 `interrogate-reviewers`는 기본값이나 프로필에 정해진 순서로 한 좌석씩 위임한다. 기본 패널은 세 좌석이며 지원되는 조합이 없는 좌석은 사유를 표시하고 세션을 상속한다. Arena는 기본 또는 저장된 교차 판정 후보에서 부모와 다른 모델 계열의 첫 적격 후보를 고른다. 두 런타임의 기본 위임은 같은 공급자 안에서 이루어진다. 판정할 수 있는 후보가 없으면 사유를 표시하고 교차 판정을 건너뛴다.
 
 업데이트 후 빈 역할과 `clear <role>`은 역할별 기본값을 적용한다. 계속 세션을 따르려면 `set <role> inherit-parent inherit` 또는 `set <role> auto inherit`을 사용한다. 두 쌍 모두 패널의 각 좌석에 쓸 수 있다. 기존 프로필은 업데이트 뒤에도 유지된다. [전체 역할 매핑과 프로필 형식](plugins/mstack/skills/mstack/references/model-profiles.md)
 
