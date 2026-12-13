@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from shutil import which
 import subprocess
+import sys
 from typing import Literal, TypedDict
 
 
@@ -178,28 +179,38 @@ def rex_path(rex_target):
     return Check("ready", "Rex block and program status access confirmed"), FEATURES
 
 
-def orca_path():
-    if not which("orca"):
+def orca_executable():
+    if executable := os.environ.get("ORCA_CLI_COMMAND"):
+        return executable
+    if os.environ.get("ORCA_DEV_REPO_ROOT"):
+        return "orca-dev"
+    if sys.platform.startswith("linux") and not os.environ.get("ORCA_AGENT_SESSION_ID"):
+        return "orca-ide"
+    return "orca"
+
+
+def orca_path(executable):
+    if not which(executable):
         return Check("unavailable", "Orca is not installed"), ()
-    status = mapping(json_command("orca", "status", "--environment", "local", "--json").get("result"))
+    status = mapping(json_command(executable, "status", "--environment", "local", "--json").get("result"))
     runtime = mapping(status.get("runtime"))
     if runtime.get("state") != "ready" or runtime.get("reachable") is not True:
         return Check("unavailable", "The local Orca runtime is not reachable and ready"), ()
-    skills = sequence(mapping(json_command("orca", "skills", "installed", "--json").get("result")).get("skills"))
+    skills = sequence(mapping(json_command(executable, "skills", "installed", "--json").get("result")).get("skills"))
     if not any(mapping(skill).get("name") == "orchestration" for skill in skills):
         return Check("unconfirmed", "Could not confirm that the Orca orchestration skill is installed"), ()
-    schema = json_command("orca", "agent-context", "--json")
+    schema = json_command(executable, "agent-context", "--json")
     start = next((row for row in sequence(schema.get("commands"))
                   if mapping(row).get("command") == "orchestration worker-start"), {})
     if not {"model", "effort", "worktree"}.issubset(sequence(start.get("flags"))):
         return Check("unconfirmed", "Could not confirm Orca worktree, model, and effort launch options"), ()
-    current = json_command("orca", "worktree", "current", "--environment", "local", "--json")
+    current = json_command(executable, "worktree", "current", "--environment", "local", "--json")
     worktree = mapping(mapping(current.get("result")).get("worktree"))
     path = worktree.get("path")
     if (worktree.get("hostId") != "local" or not isinstance(path, str) or not path
             or not Path.cwd().resolve().is_relative_to(Path(path).resolve())):
         return Check("unconfirmed", "Orca is ready; no local Orca worktree matches this checkout"), ()
-    workers = json_command("orca", "orchestration", "worker-list", "--environment", "local", "--limit", "1", "--json")
+    workers = json_command(executable, "orchestration", "worker-list", "--environment", "local", "--limit", "1", "--json")
     if workers.get("ok") is not True:
         return Check("unconfirmed", "Orca worker-list permission could not be confirmed"), ()
     return Check("ready", "Orca orchestration, local worktree, and worker-list access confirmed"), FEATURES
@@ -211,12 +222,13 @@ def rex_paths(_parent, rex_target):
 
 
 def orca_paths(_parent, _rex_target):
-    route = orca_path()
+    executable = orca_executable()
+    route = orca_path(executable)
     routes = dict.fromkeys(("codex", "claude"), route)
     if route[0].status != "ready":
         return routes
     for runtime in routes:
-        accounts = json_command("orca", "account", "list", "--agent", runtime, "--json")
+        accounts = json_command(executable, "account", "list", "--agent", runtime, "--json")
         if accounts.get("ok") is not True:
             routes[runtime] = Check("unconfirmed", "Could not confirm which account Orca uses"), route[1]
             continue

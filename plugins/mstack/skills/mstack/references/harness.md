@@ -18,3 +18,7 @@ Use the harness to carry out the [orchestration rules](orchestration.md). [Worke
 | Read | Worker or run identifier and the state or evidence sought | Worker state, messages, or report with evidence locations | Report the unavailable evidence and its identifier. |
 | Instruct | Worker or question identifier and message or authorized answer | Acknowledgment of delivery or queueing | Check the receipt before retrying an uncertain delivery. Report an unresolved error. |
 | Release/clean | Exact worker or workspace identifier and authorized cleanup action | Confirmed release or cleanup | Preserve unknown or user-owned resources. Report what is still open. |
+
+## Register another adapter
+
+Register a runtime catalog probe in `RUNTIMES` in [worker_capabilities.py](../scripts/worker_capabilities.py). Confirm authentication and return model identifiers, canonical families and providers, and supported effort levels. Register a worker path separately in `HARNESSES`. Report status, reasons and confirmed operations per runtime for that path. Document how the adapter performs the operations above and obtains actual model and effort metadata. Include the caller's runtime profile path and default families if the new runtime also hosts mstack sessions. Setup and the role resolver use the registry's results for each combination.

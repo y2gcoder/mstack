@@ -74,6 +74,15 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(native["models"][0]["efforts"], ["high"])
         self.assertEqual(result["claude", "rex"]["models"][0]["canonical"], "claude-opus-5-5")
 
+    def test_orca_probe_never_uses_gnome_orca_outside_linux_session(self):
+        with (
+            patch.object(capabilities.sys, "platform", "linux"),
+            patch.dict(capabilities.os.environ, {}, clear=True),
+            patch.object(capabilities, "which", return_value=None) as lookup,
+        ):
+            capabilities.orca_paths("codex", None)
+            lookup.assert_called_once_with("orca-ide")
+
     def test_explicit_rex_target_must_be_local_to_apply_local_catalog(self):
         def run(*args, env=None):
             if "inspect" in args:
