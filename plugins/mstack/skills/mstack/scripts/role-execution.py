@@ -8,14 +8,14 @@ from pathlib import Path
 import re
 
 from model_profile_file import file_state, rewrite_profile
-from worker_capabilities import catalog_runtime, current_execution, discover
+from worker_capabilities import catalog_runtime, claude_native_aliases, current_execution, discover
 
 
 LADDER = ("xhigh", "high", "medium", "low")
 BUDGETS = ("large", "medium", "small")
 BUDGET_LINE = re.compile(r"^\s*#\s*budget\s*:\s*(.*)$")
 IDENTIFIER = re.compile(r"[a-z][a-z0-9-]*\Z")
-MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@-]*\Z")
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@-]*(?:\[1m\])?\Z")
 INHERIT = {"auto", "inherit-parent"}
 PANELS = {"arena-runners", "arena-cross-judge-pool", "interrogate-reviewers"}
 POOL = "arena-cross-judge-pool"
@@ -133,7 +133,7 @@ def default_seats(role, parent, budget, capabilities, execution):
         rung = min(LADDER.index(effort) + BUDGETS.index(budget), len(LADDER) - 1)
         for level in LADDER[rung:]:
             match = next((entry for entry in models
-                          if entry["family"] == family and level in entry["efforts"]), None)
+                          if not entry.get("explicit_only") and entry["family"] == family and level in entry["efforts"]), None)
             if match:
                 yield Seat(Route(parent, execution, match["model"], level)), None
                 break
@@ -180,8 +180,9 @@ def check(route, capabilities, required):
         "adapter_reference": capability.get("adapter_reference"),
         "resolved": {key: model[key] for key in ("canonical", "family", "provider")},
     }
-    if model["model"] != route.model:
-        result["launch_model"] = model["model"]
+    launch_model = model.get("native_model", model["model"])
+    if launch_model != route.model:
+        result["launch_model"] = launch_model
     return result
 
 
@@ -322,6 +323,8 @@ def main():
         if args.native_evidence:
             native = native_capability(json.loads(args.native_evidence.read_text()), args.native_isolation)
             detected = capabilities.get((args.parent, "native"), {})
+            if args.parent == "claude":
+                native["models"] = claude_native_aliases(native["models"], detected.get("models", ()))
             native["adapter_reference"] = detected.get("adapter_reference")
             native["checks"] = {
                 **detected.get("checks", {}),
