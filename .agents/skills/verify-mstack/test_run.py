@@ -1633,7 +1633,8 @@ class World:
     """
 
     def __init__(self, testcase):
-        top = Path(tempfile.mkdtemp()).resolve()
+        # Keep the batch outside the shared temp folder it is meant to deny.
+        top = Path(tempfile.mkdtemp(dir=runtimes.BATCH_PARENT)).resolve()
         testcase.addCleanup(shutil.rmtree, top, True)
         self.root, self.home = top / "m99-1", top / "home"
         self.tmp_root = self.root
@@ -1712,7 +1713,7 @@ class SandboxSettings(unittest.TestCase):
                                  carve(boundary.hidden, boundary.allowed), (tool,))}}, tool)))
             for path in denied_paths(self.settings, tool):
                 self.assertTrue(any(within(os.path.realpath(path), hidden) or within(path, hidden)
-                                    for hidden in (*boundary.hidden, "/tmp")), path)
+                                    for hidden in boundary.hidden), path)
 
     def test_every_tool_is_denied_the_real_home_other_runs_other_revisions_and_the_shared_temp_folder(self):
         world = self.world
@@ -1720,7 +1721,8 @@ class SandboxSettings(unittest.TestCase):
                        world.home / "tools/other/x", world.other_room / "report.py",
                        world.other_profile / ".claude/.credentials.json", world.other_bundle / "plugins/mstack",
                        world.profile / ".claude/.credentials.json", world.room.parent / "reply.txt",
-                       Path("/private/tmp/other-session/file"), Path("/tmp/claude-501/shared/file"),
+                       Path(os.path.realpath(runtimes.SHARED_TMP)) / "other-session/file",
+                       Path(runtimes.SHARED_TMP) / "claude-501/shared/file",
                        world.other_tmp / "scratch.txt"]
         for tool in ("Read", "Glob", "Grep"):
             for path in unreachable:
@@ -1838,7 +1840,7 @@ class ClaudeSandboxCommandLine(unittest.TestCase):
         settings = json.loads(args[args.index("--settings") + 1])
         self.assertTrue(settings["sandbox"]["enabled"])
         for tool in ("Read", "Glob", "Grep"):
-            self.assertIn(f"{tool}(//private/tmp)", settings["permissions"]["deny"])
+            self.assertIn(f"{tool}(/{os.path.realpath(runtimes.SHARED_TMP)})", settings["permissions"]["deny"])
             self.assertIn(f"{tool}(//Users/dev)", settings["permissions"]["deny"])
 
     def test_each_run_gets_a_short_temp_folder_that_is_removed_afterwards(self):
