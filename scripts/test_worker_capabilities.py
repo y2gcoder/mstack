@@ -124,6 +124,37 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(native["models"][0]["efforts"], ["high"])
         self.assertEqual(result["claude", "rex"]["models"][0]["canonical"], "claude-opus-5-5")
 
+    def test_missing_family_alias_is_verified_with_a_second_catalog_query(self):
+        options = {
+            "claude-opus-5-5": {
+                "opus": {"model": "opus", "canonical": "claude-opus-5-5", "family": "opus", "efforts": ["high"]},
+                "claude-fable-5-2[1m]": {
+                    "model": "claude-fable-5-2[1m]", "canonical": "claude-fable-5-2", "family": "fable", "efforts": ["high"],
+                },
+            },
+            "fable": {"fable": {
+                "model": "fable", "canonical": "claude-fable-5-2", "family": "fable", "efforts": ["high"],
+            }},
+        }
+        with (
+            patch.object(capabilities, "command", return_value=reply([], {"loggedIn": True})),
+            patch.object(capabilities, "claude_model_options", side_effect=lambda model, env: options[model].copy()) as probe,
+        ):
+            check, models = capabilities.claude_catalog("claude-opus-5-5")
+        self.assertEqual(check.status, "ready")
+        self.assertIn(options["fable"]["fable"], models)
+        self.assertEqual([call.args[0] for call in probe.call_args_list], ["claude-opus-5-5", "fable"])
+
+    def test_missing_family_alias_cannot_add_an_unconfirmed_model(self):
+        visible = {"model": "claude-fable-5-2", "canonical": "claude-fable-5-2", "family": "fable"}
+        unrelated = {"model": "fable", "canonical": "hidden-fable", "family": "fable"}
+        with (
+            patch.object(capabilities, "command", return_value=reply([], {"loggedIn": True})),
+            patch.object(capabilities, "claude_model_options", side_effect=[{visible["model"]: visible}, {"fable": unrelated}]),
+        ):
+            _, models = capabilities.claude_catalog(None)
+        self.assertEqual(models, [visible])
+
     def test_orca_probe_never_uses_gnome_orca_outside_linux_session(self):
         with (
             patch.object(capabilities.sys, "platform", "linux"),
