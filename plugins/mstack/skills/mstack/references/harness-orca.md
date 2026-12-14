@@ -13,4 +13,4 @@ Load Orca's `orchestration` skill from the session catalog. Follow its version-m
 
 ## Identify the caller
 
-Use the installed orchestration guide for coordinator discovery. The resolver can use Orca's active agent context (`ORCA_AGENT_SESSION_ID`) to confirm its connected terminal and worktree. A caller with independently established terminal identity can pass the confirmed handle explicitly. Use that same handle with `--from` for the coordinator operations that accept it. A terminal discovered only from the worktree or current app selection does not establish the caller.
+Use the installed orchestration guide for coordinator discovery. Orca supplies `ORCA_TERMINAL_HANDLE` in a managed terminal, including when the agent was started inside an ordinary Orca terminal. The resolver queries that exact handle and confirms its connection and worktree. A caller with independently established terminal identity can pass the handle explicitly. Use the confirmed handle with `--from` for coordinator operations that accept it. The active tab or a terminal that happens to share the worktree does not establish the caller.
