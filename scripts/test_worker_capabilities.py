@@ -42,6 +42,28 @@ class DiscoveryTest(unittest.TestCase):
             ):
                 self.assertEqual(capabilities.current_execution(available, ("orca", handle))["adapter"], expected)
 
+    def test_orca_terminal_uses_its_injected_handle_without_an_agent_session_id(self):
+        available = {("codex", "orca"): {"checks": {"execution": {"status": "ready"}}}}
+        caller = "term-caller"
+        for reported, expected in [(caller, "orca"), ("term-neighbor", "native")]:
+            terminal = {"connected": True, "executionHostId": "local", "worktreePath": str(Path.cwd()), "handle": reported}
+            with (
+                patch.dict(capabilities.os.environ, {"ORCA_TERMINAL_HANDLE": caller}, clear=True),
+                patch.object(capabilities, "orca_executable", return_value="orca"),
+                patch.object(capabilities, "json_command", return_value={"result": {"terminal": terminal}}) as probe,
+            ):
+                self.assertEqual(capabilities.current_execution(available)["adapter"], expected)
+                probe.assert_called_once_with("orca", "terminal", "show", "--terminal", caller, "--environment", "local", "--json")
+
+    def test_orca_agent_session_id_alone_cannot_select_another_terminal(self):
+        available = {("codex", "orca"): {"checks": {"execution": {"status": "ready"}}}}
+        with (
+            patch.dict(capabilities.os.environ, {"ORCA_AGENT_SESSION_ID": "agent-without-a-terminal"}, clear=True),
+            patch.object(capabilities, "json_command") as probe,
+        ):
+            self.assertEqual(capabilities.current_execution(available)["adapter"], "native")
+            probe.assert_not_called()
+
     def test_unreachable_explicit_orca_target_blocks_a_ready_local_route(self):
         active_route = (capabilities.Check("ready", "local Orca is ready"), capabilities.FEATURES)
         with (

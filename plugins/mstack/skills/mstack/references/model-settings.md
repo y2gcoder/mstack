@@ -4,5 +4,6 @@ Use [role-execution.py](../scripts/role-execution.py) to read and update the inv
 
 - `show` reads the profile, catalogs and caller context. Use `capabilities[].models` to list supported pairs by runtime and `roles` to report defaults and saved values. Combine repeated catalog entries. Show which runtime catalog or active session confirmed the pair. A model can be saved even when the current session has no way to launch its runtime. Include the blocked reason from that role's attempts. Do not start workers, create worktrees or change profiles.
 - `set ROLE MODEL EFFORT [MODEL EFFORT ...]` replaces the role's preferences. The resolver identifies each model's runtime from the catalog. A fully qualified model ID resolves an ambiguous alias. Both inheritance aliases use the invoking session.
+- Store the requested models and efforts when a pair is confirmed. If the current execution path is blocked, report its reason and keep the selected models. Add an executor override only when the operator explicitly requests one.
 - `clear ROLE` removes only that role's rows. After an update, show the saved path and updated settings.
 - Use [update-budget.py](../../setup-mstack/scripts/update-budget.py) with Python 3, the resolved profile path and the selected budget. Then run `show` again.

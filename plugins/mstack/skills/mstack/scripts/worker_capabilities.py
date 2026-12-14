@@ -201,7 +201,9 @@ def orca_executable():
         return executable
     if os.environ.get("ORCA_DEV_REPO_ROOT"):
         return "orca-dev"
-    if sys.platform.startswith("linux") and not os.environ.get("ORCA_AGENT_SESSION_ID"):
+    if sys.platform.startswith("linux") and not (
+        os.environ.get("ORCA_TERMINAL_HANDLE") or os.environ.get("ORCA_AGENT_SESSION_ID")
+    ):
         return "orca-ide"
     return "orca"
 
@@ -326,19 +328,19 @@ def confirm_rex_caller(target):
 
 
 def orca_terminal(executable, target):
-    args = ("--terminal", target) if target else ()
-    result = json_command(executable, "terminal", "show", *args, "--environment", "local", "--json")
+    result = json_command(executable, "terminal", "show", "--terminal", target, "--environment", "local", "--json")
     terminal = mapping(mapping(result.get("result")).get("terminal"))
     handle = terminal.get("handle")
     if (terminal.get("connected") is True and terminal.get("orphaned") is not True
             and terminal.get("executionHostId") == "local"
-            and isinstance(handle, str) and handle and (not target or handle == target)):
+            and handle == target):
         return terminal
     return {}
 
 
 def confirm_orca_caller(target):
-    if not target and not os.environ.get("ORCA_AGENT_SESSION_ID"):
+    target = target or os.environ.get("ORCA_TERMINAL_HANDLE")
+    if not target:
         return None
     terminal = orca_terminal(orca_executable(), target)
     path = terminal.get("worktreePath")
