@@ -2,13 +2,13 @@
 
 These stages decide when an action proceeds in every mstack workflow and runtime. They take precedence over bundled pstack wording such as "external actions proceed without asking." They cover every tool, including `git`, `gh`, forge and tracker CLIs, and MCP tools.
 
-| Class | Examples | Default stage |
-| --- | --- | --- |
-| Local work and external reads | Edits, local commits, worktrees, tests, reading the forge, tracker, or any MCP source | Proceed |
-| External writes within your own work | Pushing your work branch, including `--force-with-lease` after rebasing a branch only you write, opening a PR, editing your own PR's title or body | After approval |
-| Routine updates | Updating the ticket linked to the task, sending team chat messages | Proceed |
-| Other writes visible to others | Creating tickets, PR comments and review replies, review requests | After approval |
-| Hard to reverse | Merging, any other force-push, pushing a shared or protected branch, deploy, release or publish, deleting remote branches or data, changing shared-environment data, customer messages | Only on the operator's explicit request for that operation |
+| Default stage | Actions |
+| --- | --- |
+| Proceed | Edit files, make local commits, create worktrees, run tests, read the forge, tracker, or any MCP source, update the ticket linked to the task, and send team chat messages. |
+| After approval | Push your own work branch, including `--force-with-lease` after rebasing a branch only you write, open or edit your own PR, create tickets, comment on PRs, reply to reviews, and request reviews. |
+| Only on explicit request | Merge, use any other force-push, push a shared or protected branch, deploy, release or publish, delete remote branches or data, change shared-environment data, and send customer messages. |
+
+The session-start hook and moonpa-mode summarize this table. Update both summaries when the table changes.
 
 ## Stages
 
@@ -27,7 +27,7 @@ These stages decide when an action proceeds in every mstack workflow and runtime
 
 ## Changing a stage
 
-The operator's instructions and the repository's instructions, such as `AGENTS.md`, can move an action to a different stage. Follow stricter project instructions for routine updates as well. Tightening needs no particular form. Loosening has two limits:
+The operator's instructions and the repository's instructions, such as `AGENTS.md`, can move an action to a different stage. The effective project adapter's Approval stages may add stricter limits. Use that slot to record an operator-approved grant where the operator cannot change the repository instructions. Follow stricter instructions from the operator and repository. Tightening needs no particular form. Loosening has two limits:
 
 - Loosening a write visible to others names its targets, for example "update the ticket linked to the task."
 - A hard-to-reverse action is loosened only by a statement that names that action explicitly, for example "merge your own PRs once CI and the independent verdict pass." A general grant of autonomy does not loosen it.

@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the session-start hook's external-write limits are in moonpa-mode's External writes section.
-
-Claude Code gets the four limit lines from plugins/mstack/hooks/session-start.sh.
-Codex has no hook and reads the same limits from the External writes section of
-moonpa-mode/SKILL.md (ADR-0004). Trimming one of the two must not quietly drop a
-limit from the other. Each hook line has to appear word for word inside a line of
-that section. The section may add to a line, but not shorten it.
-
-This script only reads the hook. It does not run it.
-"""
+"""Check the external action table against the session hook and entry skill."""
 
 import argparse
 import re
@@ -19,6 +10,8 @@ ROOT = Path(__file__).resolve().parent.parent
 HOOK = "plugins/mstack/hooks/session-start.sh"
 SKILL = "plugins/mstack/skills/moonpa-mode/SKILL.md"
 SECTION = "## External writes"
+TABLE = "plugins/mstack/skills/mstack/references/external-actions.md"
+STAGES = {"Proceed", "After approval", "Only on explicit request"}
 HEREDOC = re.compile(r"^cat <<'(?P<tag>[A-Z]+)'\n(?P<body>.*?)\n(?P=tag)$", re.S | re.M)
 
 
@@ -45,34 +38,69 @@ def section_lines(text):
     return out
 
 
+def stage_limits(text):
+    """Read the default-stage table at the top of the reference."""
+    preamble = text.split("\n## ", 1)[0]
+    rows = []
+    for line in preamble.splitlines():
+        if not line.startswith("|"):
+            continue
+        columns = [part.strip() for part in line.strip("|").split("|")]
+        if len(columns) == 2 and columns[0] in STAGES and columns[1]:
+            rows.append(tuple(columns))
+    if len(rows) != len(STAGES) or {stage for stage, _ in rows} != STAGES:
+        raise ValueError(f"{TABLE}: expected one row per default stage")
+    return [f"**{stage}.** {actions}" for stage, actions in rows]
+
+
 def check(repo):
+    try:
+        expected = stage_limits((repo / TABLE).read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return [str(exc)]
+
+    limits = hook_limits((repo / HOOK).read_text(encoding="utf-8"))
+    section = section_lines((repo / SKILL).read_text(encoding="utf-8"))
     problems = []
-    hook = repo / HOOK
-    skill = repo / SKILL
-    limits = hook_limits(hook.read_text(encoding="utf-8"))
     if len(limits) != 4:
-        problems.append(f"{HOOK}: expected four external-write limit lines in the hook's context text, found {len(limits)}")
-    section = section_lines(skill.read_text(encoding="utf-8"))
+        problems.append(f"{HOOK}: expected four external-write limit lines, found {len(limits)}")
     if section is None:
         problems.append(f"{SKILL}: no '{SECTION}' section")
-        return limits, problems
-    for limit in limits:
-        if not any(limit in line for line in section):
-            problems.append(f"{SKILL}: the '{SECTION}' section lacks the hook line: {limit[:80]}...")
-    return limits, problems
+        return problems
+    skill_limits = [line[2:] for line in section if line.startswith("- ")]
+    for path, summary in ((HOOK, limits), (SKILL, skill_limits)):
+        actual = [line for line in summary if line.startswith("**")]
+        if actual != expected:
+            for line in expected:
+                if line not in actual:
+                    problems.append(f"{path}: missing default stage from {TABLE}: {line}")
+            for line in actual:
+                if line not in expected:
+                    problems.append(f"{path}: unexpected default stage: {line}")
+            if set(actual) == set(expected):
+                problems.append(f"{path}: default stages must appear once in table order")
+    if skill_limits != limits:
+        for line in limits:
+            if line not in skill_limits:
+                problems.append(f"{SKILL}: the '{SECTION}' section lacks the hook line: {line}")
+        if set(limits) == set(skill_limits):
+            problems.append(f"{SKILL}: limits must appear once in hook order")
+        elif all(line in skill_limits for line in limits):
+            problems.append(f"{SKILL}: the '{SECTION}' section has extra limit lines")
+    return problems
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", type=Path, default=ROOT, help="repository root (default: this checkout)")
     args = parser.parse_args(argv)
-    limits, problems = check(args.repo.resolve())
+    problems = check(args.repo.resolve())
     for p in problems:
         print(p)
     if problems:
         print(f"check-hook-sync: FAIL, {len(problems)} problem(s)")
         return 1
-    print(f"check-hook-sync: ok, {len(limits)} hook lines are in the External writes section")
+    print("check-hook-sync: ok, the table, hook and skill agree")
     return 0
 
 
