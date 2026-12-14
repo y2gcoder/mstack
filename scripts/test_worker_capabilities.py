@@ -138,7 +138,7 @@ class DiscoveryTest(unittest.TestCase):
         }
         with (
             patch.object(capabilities, "command", return_value=reply([], {"loggedIn": True})),
-            patch.object(capabilities, "claude_model_options", side_effect=lambda model, env: options[model].copy()) as probe,
+            patch.object(capabilities, "claude_model_options", side_effect=lambda model, env: (options[model].copy(), ())) as probe,
         ):
             check, models = capabilities.claude_catalog("claude-opus-5-5")
         self.assertEqual(check.status, "ready")
@@ -150,10 +150,63 @@ class DiscoveryTest(unittest.TestCase):
         unrelated = {"model": "fable", "canonical": "hidden-fable", "family": "fable"}
         with (
             patch.object(capabilities, "command", return_value=reply([], {"loggedIn": True})),
-            patch.object(capabilities, "claude_model_options", side_effect=[{visible["model"]: visible}, {"fable": unrelated}]),
+            patch.object(capabilities, "claude_model_options", side_effect=[({visible["model"]: visible}, ()), ({"fable": unrelated}, ())]),
         ):
             _, models = capabilities.claude_catalog(None)
         self.assertEqual(models, [visible])
+
+    def test_claude_aliases_follow_reported_version_and_picker_models(self):
+        opus = capabilities.catalog_model("opus", "claude-opus-5-5", "opus", "anthropic", ["high"])
+        sonnet = capabilities.catalog_model("sonnet", "claude-sonnet-5-5", "sonnet", "anthropic", ["medium"])
+        fable = capabilities.catalog_model("fable", "claude-fable-5-2", "fable", "anthropic", ["high"])
+        plan = {**sonnet, "model": "opusplan"}
+        default = {**opus, "model": "default"}
+        for version, best in [((2, 1, 346), opus), ((2, 1, 320), fable)]:
+            baseline = {row["model"]: row for row in (opus, sonnet, fable, default)}
+            with (
+                self.subTest(version=version),
+                patch.dict(capabilities.os.environ, {}, clear=True),
+                patch.object(capabilities, "command", return_value=reply([], {"loggedIn": True})),
+                patch.object(capabilities, "claude_model_options", side_effect=[
+                    (baseline, version), ({"opusplan": plan}, version),
+                ]),
+            ):
+                _, options = capabilities.claude_catalog(None)
+                rows = {row["model"]: row for row in options}
+                self.assertEqual(rows["best"]["canonical"], best["canonical"])
+                self.assertEqual(rows["opusplan"]["canonical"], sonnet["canonical"])
+                self.assertEqual(rows["default"]["canonical"], opus["canonical"])
+                self.assertEqual(rows["sonnet[1m]"]["efforts"], ["medium"])
+                self.assertTrue(rows["opus[1m]"]["explicit_only"])
+                self.assertNotIn("haiku[1m]", rows)
+
+    def test_context_alias_requires_advertised_or_native_context_support(self):
+        sonnet = capabilities.catalog_model("sonnet", "claude-sonnet-4-6", "sonnet", "anthropic", ["high"])
+        rows = {"sonnet": sonnet}
+        capabilities.claude_context_alias(rows, "sonnet", {})
+        self.assertNotIn("sonnet[1m]", rows)
+        extended = {**sonnet, "model": "claude-sonnet-4-6[1m]"}
+        rows[extended["model"]] = extended
+        capabilities.claude_context_alias(rows, "sonnet", {"CLAUDE_CODE_DISABLE_1M_CONTEXT": "1"})
+        self.assertNotIn("sonnet[1m]", rows)
+        capabilities.claude_context_alias(rows, "sonnet", {})
+        self.assertEqual(rows["sonnet[1m]"]["canonical"], "claude-sonnet-4-6")
+
+    def test_codex_accepts_supported_hidden_ids_for_explicit_use(self):
+        catalog = {"models": [
+            {"slug": slug, "visibility": visibility, "supported_in_api": supported, "supported_reasoning_levels": [{"effort": "high"}]}
+            for slug, visibility, supported in (
+                ("gpt-6.2-sol", "list", True), ("gpt-5.6-sol", "hide", True), ("internal", "hide", False)
+            )
+        ]}
+        with (
+            patch.object(capabilities, "command", return_value=reply([], {})),
+            patch.object(capabilities, "json_command", return_value=catalog),
+        ):
+            check, rows = capabilities.codex_catalog(None)
+        self.assertEqual(check.status, "ready")
+        self.assertEqual([row["model"] for row in rows], ["gpt-6.2-sol", "gpt-5.6-sol"])
+        self.assertTrue(rows[1]["explicit_only"])
 
     def test_orca_probe_never_uses_gnome_orca_outside_linux_session(self):
         with (

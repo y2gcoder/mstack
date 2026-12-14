@@ -8,7 +8,7 @@ import re
 from shutil import which
 import subprocess
 import sys
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 
 Status = Literal["ready", "unconfirmed", "unavailable"]
@@ -21,6 +21,8 @@ class Model(TypedDict):
     family: str
     provider: str
     efforts: list[str]
+    explicit_only: NotRequired[bool]
+    native_model: NotRequired[str]
 
 
 @dataclass(frozen=True)
@@ -83,20 +85,26 @@ def codex_catalog(_parent_model):
     catalog = json_command("codex", "debug", "models")
     models = []
     for row in sequence(catalog.get("models")):
-        if not isinstance(row, dict) or row.get("visibility") != "list":
+        if not isinstance(row, dict):
+            continue
+        visibility = row.get("visibility")
+        if visibility != "list" and not (visibility == "hide" and row.get("supported_in_api") is True):
             continue
         slug = row.get("slug")
         family = re.fullmatch(r"gpt-[\d.]+-([a-z]+)", slug) if isinstance(slug, str) else None
         levels = [mapping(level).get("effort") for level in sequence(row.get("supported_reasoning_levels"))]
         model = catalog_model(slug, slug, family[1] if family else "", "openai", levels)
         if model:
+            if visibility == "hide":
+                model["explicit_only"] = True
             models.append(model)
-    if not models:
+    if not any(not model.get("explicit_only") for model in models):
         return Check("unconfirmed", "Codex authentication is confirmed; model catalog is unavailable"), []
     return Check("ready", "Codex authentication and model catalog confirmed"), models
 
 
 CLAUDE_FAMILIES = ("fable", "opus", "sonnet", "haiku")
+CLAUDE_EXPLICIT_MODES = ("default", "best", "opusplan")
 
 
 def claude_model_options(requested_model, env):
@@ -111,26 +119,38 @@ def claude_model_options(requested_model, env):
     if requested_model:
         args.extend(["--model", requested_model])
     result = command(*args, input=request + "\n", env=env)
-    rows = []
+    response_data = {}
     if result and result.returncode == 0:
         for line in result.stdout.splitlines():
             item = decode(line)
             response = mapping(item.get("response"))
             if item.get("type") == "control_response" and response.get("request_id") == request_id:
-                rows = sequence(mapping(response.get("response")).get("models"))
+                response_data = mapping(response.get("response"))
                 break
     models = {}
-    for row in rows:
+    for row in sequence(response_data.get("models")):
         row = mapping(row)
         alias = row.get("value")
-        if alias == "default":
-            continue
         canonical = row.get("resolvedModel")
         family = re.match(r"claude-(fable|opus|sonnet|haiku)(?:-|$)", canonical) if isinstance(canonical, str) else None
         model = catalog_model(alias, canonical, family[1] if family else "", "anthropic", row.get("supportedEffortLevels"))
         if model:
             models[model["model"]] = model
-    return models
+    version = re.match(r"(\d+)\.(\d+)\.(\d+)", str(response_data.get("claude_code_version", "")))
+    return models, tuple(map(int, version.groups())) if version else ()
+
+
+def claude_context_alias(models, family, env):
+    base = models.get(family)
+    alias = f"{family}[1m]"
+    if not base or alias in models or env.get("CLAUDE_CODE_DISABLE_1M_CONTEXT") == "1":
+        return
+    explicit = models.get(f'{base["canonical"]}[1m]')
+    version = re.fullmatch(rf"claude-{family}-(\d+)(?:-(\d+))?(?:-\d{{8}})?", base["canonical"])
+    # Claude Code omits these aliases when the selected model already has a 1M context.
+    native = version and (int(version[1]), int(version[2] or 0)) >= ((4, 7) if family == "opus" else (5, 0))
+    if explicit or native:
+        models[alias] = {**(explicit or base), "model": alias, "explicit_only": True}
 
 
 def claude_catalog(parent_model):
@@ -141,18 +161,35 @@ def claude_catalog(parent_model):
             return Check("unavailable", "Claude Code is not signed in"), []
         return Check("unconfirmed", "Claude Code login status could not be confirmed"), []
     env = {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
-    models = claude_model_options(parent_model, env)
+    models, version = claude_model_options(parent_model, env)
     if not models:
         return Check("unconfirmed", "Claude Code authentication is confirmed; model catalog is unavailable"), []
     canonicals = {choice["canonical"]: choice["family"] for choice in models.values()}
     for alias in CLAUDE_FAMILIES:
         if alias not in models and alias in canonicals.values():
-            choice = claude_model_options(alias, env).get(alias)
+            choices, _ = claude_model_options(alias, env)
+            choice = choices.get(alias)
             if choice and canonicals.get(choice["canonical"]) == alias:
                 models[alias] = choice
+    if "best" not in models and version:
+        # Claude Code 2.1.321 changed the alias from Fable to Opus.
+        best = models.get("opus" if version >= (2, 1, 321) else "fable")
+        if best:
+            models["best"] = {**best, "model": "best"}
+    if "opusplan" not in models and all(family in models for family in ("opus", "sonnet")):
+        choices, _ = claude_model_options("opusplan", env)
+        plan = choices.get("opusplan")
+        if plan and plan["canonical"] == models["sonnet"]["canonical"]:
+            models["opusplan"] = plan
+    for alias in CLAUDE_EXPLICIT_MODES:
+        if alias in models:
+            models[alias]["explicit_only"] = True
+    for family in ("opus", "sonnet"):
+        claude_context_alias(models, family, env)
     for model in list(models.values()):
         canonical = model["canonical"]
-        models.setdefault(canonical, {**model, "model": canonical})
+        if model["model"] not in CLAUDE_EXPLICIT_MODES:
+            models.setdefault(canonical, {**model, "model": canonical})
     return Check("ready", "Claude Code authentication and model catalog confirmed"), list(models.values())
 
 
@@ -172,7 +209,7 @@ def catalog_runtime(model, parent, capabilities):
         raise ValueError(f"{model} matches multiple runtimes; use a canonical model ID")
     if owners:
         return owners.pop()
-    if model.startswith("claude-") or model in CLAUDE_FAMILIES:
+    if model.startswith("claude-") or model in (*CLAUDE_FAMILIES, *CLAUDE_EXPLICIT_MODES, "opus[1m]", "sonnet[1m]"):
         return "claude"
     if model.startswith("gpt-"):
         return "codex"
@@ -299,6 +336,19 @@ def native_catalog(runtime, models, parent_model):
         {**exact, "model": model["model"]} if model["model"] == family[1] else model
         for model in models if exact or model["model"] != family[1]
     ]
+
+
+def claude_native_aliases(native_models, cli_models):
+    rows = {model["model"]: model for model in native_models}
+    for model in cli_models:
+        alias = model["model"]
+        if alias not in ("best", "default") or alias in rows:
+            continue
+        target = rows.get(model["family"])
+        if target and target["canonical"] == model["canonical"]:
+            rows[alias] = {**target, "model": alias, "native_model": target["model"], "explicit_only": True}
+    return list(rows.values())
+
 
 
 def discover(parent, rex_target=None, *, parent_model=None, targets=None):

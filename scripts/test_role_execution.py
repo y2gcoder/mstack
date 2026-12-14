@@ -107,6 +107,34 @@ class RoleExecutionTest(unittest.TestCase):
         self.assertEqual(seat["selected"]["route"]["model"], "opus")
         self.assertEqual(seat["selected"]["resolved"]["canonical"], "claude-opus-5-5")
 
+    def test_explicit_models_keep_their_pair_and_never_replace_defaults(self):
+        hidden = {**model("gpt-5.6-astra", "astra", "openai", "high"), "explicit_only": True}
+        current = model("gpt-6.3-astra", "astra", "openai", "high")
+        extended = model("sonnet[1m]", "sonnet", "anthropic", "high")
+        self.capabilities["codex", "rex"] = available(hidden, current)
+        self.capabilities["claude", "rex"] = available(extended)
+        [default] = self.resolve("pr-verifier", execution="rex")
+        self.assertEqual(default["selected"]["route"]["model"], current["model"])
+        [operator_choice] = self.resolve("pr-verifier", "pr-verifier gpt-5.6-astra high", execution="rex")
+        self.assertEqual(operator_choice["selected"]["route"]["model"], hidden["model"])
+        seats = self.resolve("arena-runners", "arena-runners sonnet[1m] high\n"
+                             "arena-runners gpt-5.6-astra max\narena-runners gpt-6.3-typo high", execution="rex")
+        self.assertEqual([seat["requested"]["model"] for seat in seats],
+                         ["sonnet[1m]", "gpt-5.6-astra", "gpt-6.3-typo"])
+        self.assertEqual([seat["attempts"][0]["status"] for seat in seats], ["ready", "unconfirmed", "unconfirmed"])
+
+    def test_claude_native_alias_uses_only_a_matching_confirmed_agent_model(self):
+        native = {**model("opus", "opus", "anthropic", "high"), "canonical": "claude-opus-5-5"}
+        best = {**native, "model": "best"}
+        different = {**best, "model": "default", "canonical": "claude-opus-4-8"}
+        rows = roles.claude_native_aliases([native], [best, different])
+        self.capabilities["claude", "native"] = available(*rows)
+        matching = roles.check(roles.Route("claude", "native", "best", "high"), self.capabilities, set())
+        self.assertEqual(matching["launch_model"], "opus")
+        for name, effort in (("best", "medium"), ("default", "high")):
+            result = roles.check(roles.Route("claude", "native", name, effort), self.capabilities, set())
+            self.assertEqual(result["status"], "unconfirmed")
+
     def test_registry_extension_has_no_role_specific_branches(self):
         self.capabilities["example", "remote"] = available(model("example-v2", "example", "example", "high"))
         profile = "judgment-prose example-v2 high runtime=example harness=remote"
