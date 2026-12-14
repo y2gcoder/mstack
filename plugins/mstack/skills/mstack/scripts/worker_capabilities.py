@@ -96,13 +96,10 @@ def codex_catalog(_parent_model):
     return Check("ready", "Codex authentication and model catalog confirmed"), models
 
 
-def claude_catalog(parent_model):
-    login = command("claude", "auth", "status", "--json")
-    auth = decode(login.stdout) if login else {}
-    if auth.get("loggedIn") is not True:
-        if auth.get("loggedIn") is False:
-            return Check("unavailable", "Claude Code is not signed in"), []
-        return Check("unconfirmed", "Claude Code login status could not be confirmed"), []
+CLAUDE_FAMILIES = ("fable", "opus", "sonnet", "haiku")
+
+
+def claude_model_options(requested_model, env):
     request_id = "mstack-models"
     request = json.dumps({
         "type": "control_request", "request_id": request_id, "request": {"subtype": "initialize"},
@@ -111,9 +108,8 @@ def claude_catalog(parent_model):
         "claude", "-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
         "--no-session-persistence", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}',
     ]
-    if parent_model:
-        args.extend(["--model", parent_model])
-    env = {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
+    if requested_model:
+        args.extend(["--model", requested_model])
     result = command(*args, input=request + "\n", env=env)
     rows = []
     if result and result.returncode == 0:
@@ -134,11 +130,29 @@ def claude_catalog(parent_model):
         model = catalog_model(alias, canonical, family[1] if family else "", "anthropic", row.get("supportedEffortLevels"))
         if model:
             models[model["model"]] = model
+    return models
+
+
+def claude_catalog(parent_model):
+    login = command("claude", "auth", "status", "--json")
+    auth = decode(login.stdout) if login else {}
+    if auth.get("loggedIn") is not True:
+        if auth.get("loggedIn") is False:
+            return Check("unavailable", "Claude Code is not signed in"), []
+        return Check("unconfirmed", "Claude Code login status could not be confirmed"), []
+    env = {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
+    models = claude_model_options(parent_model, env)
+    if not models:
+        return Check("unconfirmed", "Claude Code authentication is confirmed; model catalog is unavailable"), []
+    canonicals = {choice["canonical"]: choice["family"] for choice in models.values()}
+    for alias in CLAUDE_FAMILIES:
+        if alias not in models and alias in canonicals.values():
+            choice = claude_model_options(alias, env).get(alias)
+            if choice and canonicals.get(choice["canonical"]) == alias:
+                models[alias] = choice
     for model in list(models.values()):
         canonical = model["canonical"]
         models.setdefault(canonical, {**model, "model": canonical})
-    if not models:
-        return Check("unconfirmed", "Claude Code authentication is confirmed; model catalog is unavailable"), []
     return Check("ready", "Claude Code authentication and model catalog confirmed"), list(models.values())
 
 
@@ -158,7 +172,7 @@ def catalog_runtime(model, parent, capabilities):
         raise ValueError(f"{model} matches multiple runtimes; use a canonical model ID")
     if owners:
         return owners.pop()
-    if model.startswith("claude-") or model in {"opus", "sonnet", "haiku", "fable"}:
+    if model.startswith("claude-") or model in CLAUDE_FAMILIES:
         return "claude"
     if model.startswith("gpt-"):
         return "codex"
