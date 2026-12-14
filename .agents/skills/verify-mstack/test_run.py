@@ -1712,7 +1712,7 @@ class SandboxSettings(unittest.TestCase):
                              sorted(denied_paths({"permissions": {"deny": tool_denials(
                                  carve(boundary.hidden, boundary.allowed), (tool,))}}, tool)))
             for path in denied_paths(self.settings, tool):
-                self.assertTrue(any(within(os.path.realpath(path), hidden) or within(path, hidden)
+                self.assertTrue(any(within(path.removeprefix("/private"), hidden.removeprefix("/private"))
                                     for hidden in boundary.hidden), path)
 
     def test_every_tool_is_denied_the_real_home_other_runs_other_revisions_and_the_shared_temp_folder(self):
@@ -1742,9 +1742,9 @@ class SandboxSettings(unittest.TestCase):
 
     def test_the_rules_hold_in_both_macos_spellings(self):
         world = self.world
+        report = str(world.other_room / "report.py").removeprefix("/private")
         for tool in ("Read", "Glob", "Grep"):
-            for form in (str(world.other_room / "report.py"),
-                         str(world.other_room / "report.py").removeprefix("/private")):
+            for form in (report, "/private" + report):
                 self.assertTrue(any(within(form, denied) for denied in denied_paths(self.settings, tool)), form)
 
     def test_file_tools_get_only_the_project_and_this_runs_extra_working_directories(self):
