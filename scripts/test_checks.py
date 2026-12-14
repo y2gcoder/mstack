@@ -91,7 +91,7 @@ class HookSync(Copy):
         self.assertIn("Be fully autonomous", out)
 
     def test_a_shortened_moonpa_mode_line_fails(self):
-        self.edit(self.tmp / hs.SKILL, ", or when one of those sources names that operation as allowed.", ".")
+        self.edit(self.tmp / hs.SKILL, ", release or publish,", ", publish,")
         code, out = run(hs, "--repo", str(self.tmp))
         self.assertEqual(code, 1, out)
 
@@ -108,6 +108,26 @@ class HookSync(Copy):
         self.edit(self.tmp / hs.HOOK, "They do not grant either permission.", "They do not grant permission.")
         code, out = run(hs, "--repo", str(self.tmp))
         self.assertEqual(code, 1, out)
+
+    def test_release_moved_to_after_approval_fails(self):
+        table = self.tmp / hs.TABLE
+        self.edit(table, "deploy, release or publish,", "deploy, publish,")
+        self.edit(table, "and request reviews.", "request reviews, and release.")
+        code, out = run(hs, "--repo", str(self.tmp))
+        self.assertEqual(code, 1, out)
+        self.assertIn("**After approval.**", out)
+        self.assertIn("and release.", out)
+
+    def test_a_deleted_hook_limit_fails(self):
+        hook = self.tmp / hs.HOOK
+        lines = hook.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept = [line for line in lines if not line.startswith("- **Only on explicit request.**")]
+        self.assertEqual(len(kept), len(lines) - 1)
+        hook.write_text("".join(kept), encoding="utf-8")
+        code, out = run(hs, "--repo", str(self.tmp))
+        self.assertEqual(code, 1, out)
+        self.assertIn("expected four external-write limit lines, found 3", out)
+        self.assertIn("**Only on explicit request.**", out)
 
     def test_a_hook_without_the_limits_fails(self):
         self.edit(self.tmp / hs.HOOK, "mstack external writes (applies", "mstack notes (applies")
