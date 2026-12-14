@@ -30,6 +30,10 @@ const runtimes = {
   codex: { app: "codex", mode: "mstack:moonpa-mode" },
 };
 const workerLabel = /^w-[a-z0-9][a-z0-9-]*-[1-9][0-9]*$/;
+const claudeTrustExit = /^[ \t]*(?:[❯›][ \t]*)?No, exit[ \t]*$/im;
+const claudeTrustAccept = /^[ \t]*(?:[❯›][ \t]*)?Yes, I trust this folder(?: and its repository)?[ \t]*$/im;
+const trustRetryMs = 750;
+const trustScreenMs = 2_000;
 
 function reserveReport(root: string, task: string) {
   mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -51,12 +55,16 @@ function underRoot(cwd: string, root: string) {
   return child !== "" && child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child);
 }
 
+function claudeTrustSelection(screen: string) {
+  const exit = claudeTrustExit.exec(screen)?.[0].trim();
+  const accept = claudeTrustAccept.exec(screen)?.[0].trim();
+  if (!exit || !accept) return;
+  if (/^[❯›]/.test(exit)) return "exit";
+  if (/^[❯›]/.test(accept)) return "accept";
+}
+
 function startupKeys(runtime: WorkerRuntime, screen: string, status?: Status) {
   if (runtime === "claude") {
-    if (status?.state === "blocked" && status.kind === "permission" &&
-        /trust this folder/i.test(status.msg ?? "") && /[❯›]\s*No, exit/i.test(screen) && /Yes, I trust this folder/i.test(screen)) {
-      return { keys: ["down", "enter"], trust: true };
-    }
     if (!status && /Claude in Chrome|browser tools/i.test(screen) &&
         /press enter to continue/i.test(screen)) return { keys: ["enter"] };
   } else if (!status) {
@@ -77,7 +85,7 @@ export async function spawnWorker(rex: Rex, clock: Clock, options: Options) {
   const { coordinator, runtime } = options;
   const deadline = clock.now() + options.timeoutMs;
   const command: Rex = (...args) => {
-    const remaining = deadline - clock.now();
+    const remaining = Math.floor(deadline - clock.now());
     if (remaining <= 0) throw new Error("startup timed out");
     return rex("--timeout", `${Math.min(remaining, 10_000)}ms`, ...args);
   };
@@ -136,10 +144,37 @@ export async function spawnWorker(rex: Rex, clock: Clock, options: Options) {
     };
     const ready = async (previous?: Status) => {
       let stable: { key: string; since: number } | undefined;
+      let trustSeenAt: number | undefined;
+      let trustMovedAt: number | undefined;
+      let trustSubmittedAt: number | undefined;
       for (;;) {
         const status = statusOfWorker();
         if (!previous && (!status || status.state === "blocked")) {
           const screen = command("capture", ...target, "--trim", "--unwrap").split("\n").slice(-45).join("\n");
+          if (runtime === "claude" && status?.kind === "permission" &&
+              /trust this folder/i.test(status.msg ?? "")) {
+            if (!underRoot(cwd, options.worktreeRoot)) {
+              throw new Error("folder trust requires a path below the worktree root");
+            }
+            const now = clock.now();
+            trustSeenAt ??= now;
+            const selected = claudeTrustSelection(screen);
+            if (trustSubmittedAt !== undefined) {
+              if (now - trustSubmittedAt >= trustScreenMs) throw new Error("folder trust submission did not complete");
+            } else if (selected === "accept") {
+              command("send-key", ...target, "enter");
+              trustSubmittedAt = clock.now();
+            } else if (selected === "exit") {
+              if (trustMovedAt === undefined || now - trustMovedAt >= trustRetryMs) {
+                command("send-key", ...target, "down");
+                trustMovedAt = clock.now();
+              }
+            } else if (now - trustSeenAt >= trustScreenMs) {
+              throw new Error("folder trust screen could not be confirmed");
+            }
+            await clock.sleep(100);
+            continue;
+          }
           const action = startupKeys(runtime, screen, status);
           if (action) {
             const key = action.keys.join(" ");

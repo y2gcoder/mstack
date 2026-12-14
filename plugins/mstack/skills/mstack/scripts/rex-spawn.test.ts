@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 type Sample = { state: string; updated_at?: string; kind?: string; msg?: string };
-function fixture(runtime: "claude" | "codex" = "codex", nearby = 0) {
+function fixture(runtime: "claude" | "codex" = "codex", nearby = 0, clockJitter = 0) {
   const folder = mkdtempSync(join(tmpdir(), "rex-spawn-"));
   roots.push(folder);
   const worktreeRoot = join(folder, "worktrees");
@@ -20,7 +20,7 @@ function fixture(runtime: "claude" | "codex" = "codex", nearby = 0) {
   writeFileSync(brief, "Read-only task");
   let time = 0;
   let phase = 0;
-  const calls: { time: number; args: string[] }[] = [];
+  const calls: { time: number; args: string[]; timeout: string }[] = [];
   const options = {
     runtime, coordinator: "anchor", task: "test", cwd, brief, worktreeRoot,
     reportRoot: join(folder, "reports"), timeoutMs: 6_000,
@@ -31,7 +31,7 @@ function fixture(runtime: "claude" | "codex" = "codex", nearby = 0) {
     spawnWorker((...input) => {
       const args = input.slice(2);
       const [cmd, sub] = args;
-      calls.push({ time, args });
+      calls.push({ time, args, timeout: input[1] });
       if (cmd === "block" && sub === "inspect") {
         return JSON.stringify({ block: { block_id: "anchor", window_id: "main" } });
       }
@@ -50,7 +50,7 @@ function fixture(runtime: "claude" | "codex" = "codex", nearby = 0) {
       if (cmd === "capture") return screen();
       if (cmd === "send") phase++;
       return "";
-    }, { now: () => time, sleep: async (ms) => { time += ms; } }, options);
+    }, { now: () => time, sleep: async (ms) => { time += ms + clockJitter; } }, options);
 
   return { folder, options, calls, run };
 }
@@ -79,13 +79,36 @@ test("skips the Codex update, then trusts the selected startup option inside the
 
 test("starts overflow workers in the workers tab and handles the measured Claude trust prompt", async () => {
   const f = fixture("claude", 2);
-  const keys = () => f.calls.find(({ args }) => args[0] === "send-key");
-  const result = await f.run(() => keys() ? { state: "idle" } :
-    { state: "blocked", kind: "permission", msg: "trust this folder" },
-  () => "❯ No, exit\n  Yes, I trust this folder");
+  const keys = () => f.calls.filter(({ args }) => args[0] === "send-key");
+  const result = await f.run(() => keys().length === 2 ? { state: "idle" } :
+    { state: "blocked", kind: "permission", msg: "trust this folder" }, () => keys().length
+      ? "  No, exit\n❯ Yes, I trust this folder and its repository"
+      : "❯ No, exit\n  Yes, I trust this folder and its repository");
   expect(result.window).toBe("overflow");
   expect(f.calls.find(({ args }) => args[1] === "rename")?.args.slice(-2)).toEqual(["overflow", "workers"]);
-  expect(keys()?.args.slice(-2)).toEqual(["down", "enter"]);
+  expect(keys().map(({ args }) => args.at(-1))).toEqual(["down", "enter"]);
+  expect(f.calls.slice(f.calls.indexOf(keys()[0]) + 1, f.calls.indexOf(keys()[1]))
+    .some(({ args }) => args[0] === "capture")).toBe(true);
+});
+
+test("waits for the Claude trust screen and retries an unobserved selection", async () => {
+  const f = fixture("claude");
+  const keys = () => f.calls.filter(({ args }) => args[0] === "send-key");
+  await f.run(() => keys().length === 3 ? { state: "idle" } :
+    { state: "blocked", kind: "permission", msg: "trust this folder" }, () => {
+    if (f.calls.at(-1)!.time < 300) return "Accessing workspace";
+    return keys().length < 2 ? "❯ No, exit\n  Yes, I trust this folder" : "  No, exit\n❯ Yes, I trust this folder";
+  });
+  expect(keys().map(({ time, args }) => [time, args.at(-1)])).toEqual([
+    [300, "down"], [1100, "down"], [1200, "enter"],
+  ]);
+});
+
+test("does not send a key when a permission event has no confirmed Claude trust screen", async () => {
+  const f = fixture("claude");
+  await expect(f.run(() => ({ state: "blocked", kind: "permission", msg: "trust this folder" }),
+    () => "Accessing workspace")).rejects.toThrow("folder trust screen could not be confirmed");
+  expect(f.calls.some(({ args }) => args[0] === "send-key")).toBe(false);
 });
 
 test("rejects trust for a symlink escape and leaves other approvals alone", async () => {
@@ -100,7 +123,8 @@ test("rejects trust for a symlink escape and leaves other approvals alone", asyn
 });
 
 test("times out without submitting text and retains the block ID", async () => {
-  const f = fixture();
+  const f = fixture("codex", 0, 0.25);
   await expect(f.run(() => ({ state: "working" }))).rejects.toThrow(/timed out.*block=worker/);
+  expect(f.calls.every(({ timeout }) => /^[1-9]\d*ms$/.test(timeout))).toBe(true);
   expect(f.calls.some(({ args }) => args[0] === "send")).toBe(false);
 });
