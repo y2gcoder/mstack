@@ -11,6 +11,24 @@
 
 요청에는 **목표, 지켜야 할 동작, 완료를 판단할 증거**를 넣으세요. 실행 환경이나 변경 범위에 제약이 있으면 함께 적습니다. 플레이북 선택은 에이전트에 맡길 수 있습니다.
 
-특정 워크플로를 원하면 이름을 적으세요. 예를 들어 `moonpa-mode`에 “이 설계에 `arena`를 실행해 줘”라고 요청할 수 있습니다. 공개 스킬인 `how`나 `interrogate`는 각 런타임에서 직접 호출할 수도 있습니다. [워크플로 목록과 호출 방식](../../plugins/mstack/skills/mstack/references/workflows.md)
+특정 워크플로를 원하면 이름을 적으세요. `moonpa-mode`에 “이 설계에 `arena`를 실행해 줘”라고 요청하거나 아래 명령을 직접 호출하세요. 두 경로는 같은 절차와 역할 설정을 사용합니다.
+
+| 할 일 | Codex | Claude Code |
+| --- | --- | --- |
+| 같은 과제로 여러 후보를 만들고 비교하기 | `$mstack:arena` | `/mstack:arena` |
+| 작업을 나누거나 같은 과제로 경쟁 실행하기 | `$mstack:swarm` | `/mstack:swarm` |
+| 설계 후보를 비교하고 타입과 모듈 경계 정하기 | `$mstack:architect` | `/mstack:architect` |
+| 의존성이 있는 작업을 조율하고 결과 검증하기 | `$mstack:orchestrate` | `/mstack:orchestrate` |
+
+[워크플로 목록과 호출 방식](../../plugins/mstack/skills/mstack/references/workflows.md)
 
 다음 [원칙 이름으로 방향 잡기](03-principles.md)
+
+
+역할별 모델 설정은 `setup-mstack`을 사용한다. 예를 들어 Arena에 Opus와 Sol을 사용하려면 모델과 추론 강도를 순서대로 지정한다.
+
+```text
+$mstack:setup-mstack set arena-runners claude-opus-5-5 high gpt-6.2-sol high
+```
+
+Claude Code에서는 `/mstack:setup-mstack`을 쓴다. 모델에 따라 필요한 런타임을 선택한다. 현재 작업 세션이 Rex 또는 Orca에서 열렸음을 확인하면 그 어댑터로 각 런타임의 작업자를 띄운다. 일반 세션에서는 현재 런타임의 서브에이전트 위임을 사용한다. 다른 런타임을 시작할 경로가 확인되지 않으면 이유를 표시한다.

@@ -1,6 +1,6 @@
 # ADR-0005: Orca가 있으면 원본 orchestrate 자리를 Orca 오케스트레이션이 맡는다
 
-상태: 채택. [ADR-0006](0006-harness-adapters.md)에서 참조 파일을 나눈다.
+상태: 채택. [ADR-0006](0006-harness-adapters.md)에서 참조 파일을 나눈다. 역할 설정과 Orca 미설치 시 대체 실행 결정은 [ADR-0013](0013-role-execution.md)이 대체한다.
 
 ## 맥락
 

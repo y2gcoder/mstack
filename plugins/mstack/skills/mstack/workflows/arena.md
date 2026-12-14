@@ -8,18 +8,18 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Pick the runners from the `arena-runners` panel in [model profiles](../references/model-profiles.md#panels-and-cross-judging), which fixes the count and the model of each seat. Use the resolved seat order and report any inherited fallback. The panel applies to standalone Arena and runs inside Architect.
+3. Resolve the ordered `arena-runners` seats through [worker execution](../references/worker-execution.md). Keep each seat's runtime, adapter, model, and effort. Report inherited or blocked seats. The panel applies to standalone Arena and runs inside Architect.
 4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the [separate-before-serializing-shared-state](../principles/separate-before-serializing-shared-state.md) principle.
 
 ## Phase B: Fan out
 
-Spawn all N subagents in one message, in the background when the runtime supports it, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
+Start the workers in seat order through their selected adapters. Launch in the background when supported. Give each worker the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates complete, spawn one read-only judge from the `arena-cross-judge-pool` in [model profiles](../references/model-profiles.md#panels-and-cross-judging), which sets how the pool is scanned, which entries are eligible, and when this phase is skipped. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
+After Phase B, [choose a cross-judge](../references/worker-execution.md#choose-a-cross-judge) from the ordered pool. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
 
 ## Phase D: Pick a base
 
@@ -39,4 +39,4 @@ Verify the synthesized artifact like any other output, per the [prove-it-works](
 
 ## Outputs
 
-One synthesized artifact, with a short synthesis note alongside naming the base and why, the cross-judge's verdict or that Phase C skipped the judge, each graft with its source candidate, what was rejected and why, any convergence or dropouts, and the verification result.
+One synthesized artifact, with a short synthesis note alongside naming the base and why, the cross-judge's verdict or that Phase C skipped the judge, the worker execution record for each seat and judge, each graft with its source candidate, what was rejected and why, any convergence or dropouts, and the verification result.

@@ -1,6 +1,6 @@
 # Orchestration rules
 
-Use the [harness interface](harness.md) through the adapter selected by the runtime.
+Use [worker execution](worker-execution.md) to resolve each role and run its [harness operations](harness.md).
 
 ## Coordinator
 
@@ -15,7 +15,7 @@ Use the [harness interface](harness.md) through the adapter selected by the runt
 - Use `First, load the mstack:moonpa-mode skill.` as the second line.
 - State the goal, completion criteria, what to read first, decisions already made, scope, prohibitions, and evidence the worker must return.
 - Name the [project adapter](project-adapter.md) path or its absence. Copy its Worker prohibitions slot when filled.
-- Resolve the stage's role from the worker runtime's [model profile](model-profiles.md). Ask the worker to report the model and effort it used.
+- Resolve the stage's role from the caller's [model profile](model-profiles.md). Record the requested settings and confirm the actual runtime, model, and effort from session metadata where available.
 
 ## External writes
 
@@ -25,7 +25,7 @@ Use the [harness interface](harness.md) through the adapter selected by the runt
 
 ## Verification and fixes
 
-- Verify each change in an isolated checkout with a worker who did not author it. Follow [independent PR verification](pr-verification.md). Prefer the other runtime for a different vendor's model.
+- Verify each change in an isolated checkout with a worker who did not author it. Follow [independent PR verification](pr-verification.md) and its `pr-verifier` role.
 - Start a fresh worker for each fix round. Pass it the original brief, the verdict, and the decisions made since. Apply step 7 of independent PR verification to each re-verification.
 
 ## Stop and resume

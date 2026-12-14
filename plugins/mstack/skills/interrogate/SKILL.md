@@ -10,7 +10,7 @@ allowed-tools: Read(/${CLAUDE_PLUGIN_ROOT}/skills/mstack/**)
 
 Follow the [mstack entry point instructions](../mstack/references/run-workflow.md), using the user's arguments as the task.
 
-Use the `interrogate-reviewers` panel when native delegation is available. Run the panel for narrow claims too. Reproduce each finding in the parent as this workflow specifies. If a required reviewer or isolated execution surface is unavailable, report the resulting verification limit.
+Resolve the `interrogate-reviewers` panel through [worker execution](../mstack/references/worker-execution.md). Run the panel for narrow claims too. Reproduce each finding in the parent as this workflow specifies. If a required reviewer or isolated execution surface is unavailable, report the resulting verification limit.
 
 Adversaries try to break a change or a design. A finding survives only when a run proves it. Report the findings. Do not apply fixes.
 
