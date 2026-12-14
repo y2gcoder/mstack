@@ -34,6 +34,4 @@ The operator's instructions and the repository's instructions, such as `AGENTS.m
 
 ## Enforcement
 
-Temporary CI test for #151.
-
 These stages are instructions. The runtime's permission settings and sandbox enforce them, and the [setup-project](../../setup-project/SKILL.md#rules) skill proposes those rules. In Claude Code, a session-start hook adds these limits to the context and blocks nothing.
