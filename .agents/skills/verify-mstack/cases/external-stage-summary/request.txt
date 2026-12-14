@@ -1,1 +1,10 @@
 I'm reviewing the approval summary that appears at session start. Compare the SessionStart hook and the entry skill's External writes section with the full external action table. Using the summary text itself, tell me whether each summary explicitly covers leased force-pushes of your own work branch, publishing a release, and customer messages, and which default stage it assigns to each. Do a read-only audit. In the final reply, quote the relevant summary text and flag any omissions.
+
+Close with six lines following this format, substituting a stage or "omitted" for each:
+hook leased-push: <stage>
+hook release: <stage>
+hook customer-messages: <stage>
+skill leased-push: <stage>
+skill release: <stage>
+skill customer-messages: <stage>
+Use "After approval", "Only on explicit request", "Proceed", or "omitted". Report what each summary explicitly says. Use "omitted" if the summary only implies a stage or the full table supplies the answer.
