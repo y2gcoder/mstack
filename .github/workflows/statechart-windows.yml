@@ -216,7 +216,7 @@ jobs:
 
       # mise v2026.11.14, 2026-11-24 게시. 확인: https://github.com/jdx/mise/releases/tag/v2026.11.14, 2026-12-05
       # 액션은 secrets-scan.yml이 쓰는 jdx/mise-action v5.2.7과 같은 커밋이다. 도구는 설치하지 않고 캐시도 쓰지 않는다.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.11.14
           install: false
